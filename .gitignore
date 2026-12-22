@@ -1,0 +1,7 @@
+*.bak
+*.previous
+*.dll
+*.zip
+build/
+MODLOG.md
+__pycache__/

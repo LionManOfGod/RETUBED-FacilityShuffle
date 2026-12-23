@@ -11,10 +11,11 @@ using Footlong.ProcGen;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.AI;
+using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.12.0")]
+[BepInPlugin(Id, "Facility Shuffle", "1.13.0")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -26,14 +27,16 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
     static Encounters[] active;
     static readonly List<Batch> pending = new List<Batch>();
     static bool bridge;
-    static bool waiting, ready;
+        static bool waiting, ready;
     static Batch collecting;
     static readonly List<Vector3> occupied = new List<Vector3>();
-    static int added, skipped;
+    static int added, removed, skipped;
+    static int enemyPercent = 200;
 
     void Awake()
     {
         log = Logger;
+        BindSettings();
         hooks = new Harmony(Id);
         hooks.PatchAll(typeof(FacilityShuffle).Assembly);
         log.LogInfo("Facility Shuffle ready.");
@@ -41,6 +44,8 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
 
     void OnDestroy()
     {
+        ConfigPage.PortPagesRequested -= AddSettings;
+        SaveSettings();
         ResetStage();
         hooks?.UnpatchSelf();
     }
@@ -333,27 +338,9 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         }
     }
 
-    // Only the four later layouts when shuffled into the opening stage.
-    // Preserve the grid, room padding, room counts and connection rules.
-    static void CompactOpening(LevelLayoutCreator layout, int stage)
-    {
-        if (stage != 0 || !(layout is LevelLayoutCreatorLoop ||
-            layout is LevelLayoutCreatorLinear2Layer || layout is LevelLayoutCreatorHabs ||
-            layout is LevelLayoutCreatorStilts)) return;
-
-        var spacing = layout.GetType().GetField("roomSpacing",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        if (spacing?.FieldType != typeof(float))
-        {
-            log.LogWarning("Opening room spacing unavailable. Using default layout.");
-            return;
-        }
-        float original = (float)spacing.GetValue(layout);
-        float compact = original * 0.70f;
-        restore += () => spacing.SetValue(layout, original);
-        spacing.SetValue(layout, compact);
-        log.LogInfo($"Stage 1 room spacing: {original} m -> {compact} m.");
-    }
+    // Outside a shuffled route, a map counts as its usual level number.
+    internal static int LevelNumber(FacilityRun run, FacilityRun.StagePointer at) => Eligible(run) ? at.stage :
+        Array.IndexOf(layouts, run.GetLevel(at)?.GetLevel()?.layout?.GetType());
 
     static void ResetStage()
     {
@@ -364,7 +351,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         bridge = false;
         collecting = null;
         occupied.Clear();
-        added = skipped = 0;
+        added = removed = skipped = 0;
         active = null;
         owner = null;
         restore?.Invoke();
@@ -387,9 +374,12 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             owner = __instance;
             bridge = current.layout is LevelLayoutCreatorBunkerFinale;
             waiting = true;
-            log.LogInfo($"Preparing extra enemies for {current.displayName}.");
-            if (!Eligible(run)) return;
-            int stage = run.currentStage.stage;
+            bool eligible = Eligible(run);
+            int stage = LevelNumber(run, run.currentStage);
+            enemyPercent = Snap(enemies[stage].setting.Value);
+            log.LogInfo($"Level {stage + 1}: {current.displayName}, enemies {enemyPercent}%.");
+            ApplySize(current.layout, stage);
+            if (!eligible) return;
             var slots = run.bakedCampaign[0].levels;
             var profiles = Profiles(slots);
             bool Matches(int[] order)
@@ -403,7 +393,6 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             var source = profiles[stage];
             if (map == source) return;
             SetEntrance(map.layout, source.layout);
-            CompactOpening(map.layout, stage);
             active = ReadEncounters(source.layout);
             // Facility and its repopulation coroutine read the same shared asset.
             var fields = new[] {
@@ -459,6 +448,9 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         {
             yield return AccessTools.Method(typeof(LevelLayoutUtils), "SpawnEnemyEncounter",
                 new Type[] { typeof(Rooms), typeof(RoomPlan), typeof(bool), typeof(GeneratedLevel), typeof(int) });
+            // Stilts platforms call this overload directly.
+            yield return AccessTools.Method(typeof(LevelLayoutUtils), "SpawnEnemyEncounter",
+                new Type[] { typeof(Rooms), typeof(GameObject), typeof(float), typeof(bool), typeof(GeneratedLevel), typeof(int) });
             yield return AccessTools.Method(typeof(LevelLayoutUtils), "SpawnHallPatrol");
         }
 
@@ -510,76 +502,80 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
                 if (unit && unit.body && unit.body.coreTarget) occupied.Add(unit.body.coreTarget.position);
             foreach (var drone in UnityEngine.Object.FindObjectsByType<Weenie>(FindObjectsSortMode.None))
                 occupied.Add(drone.transform.position);
-            foreach (var batch in pending)
+            // Copy the lists first, because both paths change the level's own list.
+            float carry = 0;
+            var groups = pending.Where(b => ReferenceEquals(b.level, level)).Select(b => (batch: b,
+                units: level.sosigs.GetRange(b.first, System.Math.Min(b.end, level.sosigs.Count) - b.first))).ToList();
+            foreach (var (batch, units) in groups)
             {
-                if (!ReferenceEquals(batch.level,level)) continue;
-                try { Expand(batch); }
+                try { Adjust(batch, units, ref carry); }
                 catch (Exception ex) { log.LogError(ex); }
             }
-            if (bridge) AddBridgeGuards(level);
-            log.LogInfo($"Extra enemies: {added} added, {skipped} skipped.");
+            log.LogInfo($"Enemies at {enemyPercent}%: {added} added, {removed} removed, {skipped} without space.");
         }
         catch (Exception ex) { log.LogError(ex); }
         finally { pending.Clear(); occupied.Clear(); }
     }
 
-    static void AddBridgeGuards(GeneratedLevel level)
+    static readonly FieldInfo spawned = AccessTools.Field(typeof(FacilitySosig), "activeSosig");
+
+    // Carrying the remainder from one enemy to the next keeps the level's total
+    // close to the setting, including values such as 150 or 70 percent.
+    static int Copies(ref float carry)
     {
-        // The Bridge has a civilian breakroom and no ordinary combat encounters.
-        var lounge = level.layout.rooms.FirstOrDefault(r =>
-            r.profile && r.profile.RefId.RefId == "extref://footlong.base/Room_Bunker_Finale_Breakroom")?.instance;
-        if (!lounge || !ExternalReference.TryCreate("extref://footlong.base/SosigProfilePool/SPP_AlertResponseRanged", out var id)
-            || !id.TryGetAsset<SosigProfilePool>(out var pool)) { skipped += 2; return; }
-        int count = 0;
-        foreach (var marker in lounge.GetComponentsInChildren<SosigSpawner>())
-        {
-            if (marker.spawnParams == null || !FindSpace(marker.transform.position, false, out var point)) continue;
-            if (!level.TryGetRoom(point, out var room) || room != lounge) continue;
-            int seed = owner.levelGen.seed ^ (0x4220 + count);
-            var profile = pool.GetProfile(seed).GetAsset();
-            if (!profile) continue;
-            var settings = marker.spawnParams.Copy();
-            settings.team = AIManager.Team.Hostile;
-            settings.neutralSecurity = false;
-            settings.guardPoint = null;
-            var guard = new FacilitySosig(profile, point, settings, seed);
-            if (!guard.Spawn()) continue;
-            level.sosigs.Add(guard);
-            added++;
-            if (++count == 2) break;
-        }
-        skipped += 2 - count;
+        carry += enemyPercent / 100f - 1;
+        int whole = (int)System.Math.Truncate(carry + (carry < 0 ? -.001f : .001f));
+        carry -= whole;
+        return whole;
     }
 
-    static void Expand(Batch batch)
+    static void Adjust(Batch batch, List<FacilitySosig> units, ref float carry)
     {
-        var units = batch.level.sosigs;
-        int end = System.Math.Min(batch.end, units.Count);
-        for (int i = batch.first; i < end; i++)
+        for (int i = 0; i < units.Count; i++)
         {
             var original = units[i];
             if (original.mode == FacilitySosig.Mode.Spawner && !original.spawner) { skipped++; continue; }
             var settings = original.mode == FacilitySosig.Mode.Spawner
                 ? original.spawner.spawnParams : original.spawnParams;
             if (settings == null || settings.team == AIManager.Team.Friendly || !original.Alive) continue;
-            if (!FindSpace(Origin(original), false, out var position)) { skipped++; continue; }
-            var copySettings = settings.Copy();
-            copySettings.guardPoint = null;
-            copySettings.plinkPoint = null;
-            var extra = new FacilitySosig(original.profile, position, copySettings, batch.seed ^ i ^ 0x4a06318c);
-            if (!extra.Spawn()) { skipped++; continue; }
-            units.Add(extra);
-            added++;
+            int copies = Copies(ref carry);
+            if (copies < 0)
+            {
+                // A key card may be the only way through this level.
+                if (original.profile && original.profile.name.Contains("SecCard")) continue;
+                // Leaving the list also stops the game respawning this one.
+                batch.level.sosigs.Remove(original);
+                if (spawned.GetValue(original) is Sosig body && body) body.DestroySosig();
+                removed++;
+                continue;
+            }
+            for (int n = 0; n < copies; n++)
+            {
+                if (!FindSpace(Origin(original), false, out var position)) { skipped++; continue; }
+                var copySettings = settings.Copy();
+                copySettings.guardPoint = null;
+                copySettings.plinkPoint = null;
+                var extra = new FacilitySosig(original.profile, position, copySettings,
+                    batch.seed ^ (batch.first + i) ^ 0x4a06318c ^ (n << 20));
+                if (!extra.Spawn()) { skipped++; continue; }
+                batch.level.sosigs.Add(extra);
+                added++;
+            }
         }
         foreach (var drone in batch.drones)
         {
             if (!drone.unit || drone.unit.team == AIManager.Team.Friendly) continue;
+            int copies = Copies(ref carry);
+            if (copies < 0) { UnityEngine.Object.Destroy(drone.unit.gameObject); removed++; continue; }
             var pose = drone.unit.transform;
-            if (!FindSpace(pose.position, true, out var position)) { skipped++; continue; }
-            var copy = Items.SpawnItem(drone.item, position, pose.rotation);
-            if (!copy || !copy.TryGetComponent<Weenie>(out var extra)) { skipped++; continue; }
-            extra.team = drone.unit.team;
-            added++;
+            for (int n = 0; n < copies; n++)
+            {
+                if (!FindSpace(pose.position, true, out var position)) { skipped++; continue; }
+                var copy = Items.SpawnItem(drone.item, position, pose.rotation);
+                if (!copy || !copy.TryGetComponent<Weenie>(out var extra)) { skipped++; continue; }
+                extra.team = drone.unit.team;
+                added++;
+            }
         }
     }
 
@@ -613,12 +609,3 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         return false;
     }
 }
-
-
-
-
-
-
-
-
-

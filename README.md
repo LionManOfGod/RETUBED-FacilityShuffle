@@ -19,18 +19,36 @@ you go, so each campaign plays differently.
 - **Gun rooms** — The mod tries to give every facility a gun room with one
   gun from the current tier and matching supplies.
 - **More enemies** — Regular rooms and patrols get about twice as many
-  hostiles where there is space. The Bridge gets up to two extra guards.
+  hostiles where there is space. You can change this for
+  each level.
 - **Useful VendO machines** — Field machines offer blueprints you have not
   unlocked yet. Taking chips sets off one alarm per machine and no longer
   locks the other sockets.
-- **Shorter openings** — Large maps are more compact when they come first.
+- **Level size** — Make each level of the run smaller or larger.
 
 The shuffled route and tiered loot apply to six-stage Campaign and Free Play
 runs. Extra enemies, gun rooms and VendO changes also apply to supported
 single-facility runs in those modes.
 
-## Install
+## Settings
 
+Open **ConfiguR** in the game. Each page has one slider per level of the
+run and a reset button. Level 1 is the first facility you enter, whichever
+map that is. Changes apply to the next level you load.
+
+- **Shuffle: Size** — 50 to 200 percent. The default, 100, is the game's own
+  size for each map. Larger levels get more rooms and longer hallways.
+  Smaller ones lose optional rooms, bathrooms and hallway length, but keep
+  their main rooms. The Bridge only changes its spacing.
+- **Shuffle: Enemies** — 0 to 400 percent of the game's own number. The
+  default is 200. Bosses, key card guards, staff and other characters built
+  into a room always stay, so 0 is quiet but not empty.
+
+Large levels with 300 or 400 percent enemies can hold over 200 hostiles and
+may run slowly. In single-facility runs, each map uses the level number it
+has in the normal campaign.
+
+## Install
 1. In the RETUBED launcher, make sure BepInEx mods are turned on.
 2. Download the zip from [Releases](https://github.com/LionManOfGod/RETUBED-FacilityShuffle/releases/latest).
    Do not extract it.
@@ -46,6 +64,9 @@ It works with [RETUBED Co-op](https://github.com/LionManOfGod/RETUBED-Coop).
 so a copy you compile yourself cannot join someone using the release, even
 when the source is identical. Either everyone has the mod on or everyone
 has it off.
+
+With RETUBED Co-op 0.3.2 or later, the host's level sizes and enemy settings
+apply to everyone. Older versions need the same sizes on every PC.
 
 ## Known limits
 

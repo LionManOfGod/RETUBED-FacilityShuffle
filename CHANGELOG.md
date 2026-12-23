@@ -1,5 +1,12 @@
 # Changes
 
+## 1.13.0
+
+- Adds a level size slider for each level. The default is the game's own size.
+- Adds an enemy slider for each level. The default stays at double.
+- The first level no longer gets shorter hallways automatically. Lower its size slider for a compact start.
+- Extra enemies now include the Stilts platforms and the Bridge's own enemies, which were skipped before. The Bridge no longer gets two separate guards.
+- RETUBED Co-op 0.3.2 shares the host's sizes with guests.
 ## 1.12.0
 
 - Tries to give every facility a gun room and keeps rooms the game already placed.

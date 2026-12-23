@@ -15,7 +15,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.14.1")]
+[BepInPlugin(Id, "Facility Shuffle", "1.15.0")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -86,6 +86,11 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         {
             var run = Facility.Run;
             if (!Eligible(run)) return;
+            if ((Toggles.Current() & Toggles.Route) != 0)
+            {
+                log.LogInfo($"Seed {run.seed}: map order not shuffled.");
+                return;
+            }
             var slots = run.bakedCampaign[0].levels;
             var profiles = Profiles(slots);
             int[] order = Route.Order(run.seed);
@@ -211,10 +216,18 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         if (!facility || facility.State != Facility.GameState.Playing) return;
         var security = Singleton<SecuritySystem>.I;
         if (!security) return;
+        if (Off(Toggles.KeepTaking))
+        {
+            // With the alarm on, this is exactly what the game does itself.
+            if (!Off(Toggles.Alarm)) return;
+            __0 = false;
+            LockMachine(__instance);
+            return;
+        }
 
         // The non-removal branch still refreshes AttachedCHIPs and the UI.
         __0 = false;
-        if (alertedMachines.TryGetValue(__instance, out _)) return;
+        if (Off(Toggles.Alarm) || alertedMachines.TryGetValue(__instance, out _)) return;
         alertedMachines.Add(__instance, new object());
         security.Alert(__instance.transform.position);
     }
@@ -223,7 +236,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
     static bool StockMachine(VendOPoint __0, FacilityLootTableDef __1, LootBudget __2,
                              int __3, ExternalReference<ItemDef> ___vendo)
     {
-        if (!__0 || __0.Occupied || !__1 || __2 == null) return true;
+        if (Off(Toggles.Blueprints) || !__0 || __0.Occupied || !__1 || __2 == null) return true;
         var run = Facility.Run;
         string mode = run?.config?.mode.RefId;
         if (mode != "extref://footlong.base/FacilityGameMode/FGM_Campaign" &&
@@ -320,7 +333,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             try
             {
                 var run = Facility.Run;
-                if (!Eligible(run) || !ReferenceEquals(run.GetCurrentLevel()?.GetLevel()?.layout, __instance)) return;
+                if (Off(Toggles.Loot) || !Eligible(run) || !ReferenceEquals(run.GetCurrentLevel()?.GetLevel()?.layout, __instance)) return;
                 int tier = LootTier(run.currentStage.stage);
                 string key = "extref://footlong.base/FacilityLootTable/" + lootTables[tier - 1];
                 if (!ExternalReference<FacilityLootTableDef>.TryCreate(key, out var id) ||
@@ -353,6 +366,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         occupied.Clear();
         added = removed = skipped = 0;
         active = null;
+        off = 0;
         owner = null;
         restore?.Invoke();
         restore = null;
@@ -366,6 +380,8 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         {
             var run = Facility.Run;
             if (run?.config == null) return;
+            off = Toggles.Current();
+            if (off != 0) log.LogInfo("Options turned off: " + string.Join(", ", toggles.Where(t => Off(t.bit)).Select(t => t.label)) + ".");
             string mode = run.config.mode.RefId;
             if (mode != "extref://footlong.base/FacilityGameMode/FGM_Campaign" &&
                 mode != "extref://footlong.base/FacilityGameMode/FGM_FreePlay") return;
@@ -393,6 +409,11 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             var source = profiles[stage];
             if (map == source) return;
             SetEntrance(map.layout, source.layout);
+            if (Off(Toggles.Difficulty))
+            {
+                log.LogInfo($"Stage {stage+1}: {map.displayName} with its own encounters.");
+                return;
+            }
             active = ReadEncounters(source.layout);
             // Facility and its repopulation coroutine read the same shared asset.
             var fields = new[] {

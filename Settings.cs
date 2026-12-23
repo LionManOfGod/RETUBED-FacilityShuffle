@@ -47,7 +47,9 @@ public sealed partial class FacilityShuffle
                 "Target floor area in square metres, 2000 to 6500. 0 keeps the size of whichever map appears at this level.");
             enemies[i] = Bind("Enemies", $"Level {i + 1} percent", "Shuffle: Enemies", $"Level {i + 1} enemies (%)", 0, 400, 200, Snap,
                 "Regular enemies in percent. 100 is the game's own number.");
-        }        Config.Save();
+        }
+        BindToggles();
+        Config.Save();
         ConfigPage.PortPagesRequested += AddSettings;
     }
 
@@ -88,6 +90,7 @@ public sealed partial class FacilityShuffle
     }
     void AddSettings(ConfigPage page)
     {
+        AddTogglePage(page);
         AddPage(page, sizes);
         AddPage(page, enemies);
     }

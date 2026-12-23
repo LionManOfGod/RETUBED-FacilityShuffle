@@ -17,7 +17,7 @@ public sealed partial class FacilityShuffle
         new Type[] { typeof(LevelProfile), typeof(LevelLayout) })]
     static void EnsureGunRoom(LevelLayout __1)
     {
-        if (!owner || !waiting || __1?.rooms == null) return;
+        if (Off(Toggles.GunRooms) || !owner || !waiting || __1?.rooms == null) return;
         try
         {
             var layout = __1;
@@ -88,7 +88,9 @@ public sealed partial class FacilityShuffle
         static void Prefix(LevelLayoutCreator __instance, GeneratedLevel __0, LootBudget __2)
         {
             var run = Facility.Run;
-            if (!owner || !waiting || run == null || (!bridge && Eligible(run))) return;
+            // Without tiered loot, a run also uses each map's native tier here.
+            if (Off(Toggles.GunRooms) || !owner || !waiting || run == null ||
+                (!bridge && Eligible(run) && !Off(Toggles.Loot))) return;
             try
             {
                 if (!ReferenceEquals(run.GetCurrentLevel()?.GetLevel()?.layout, __instance)) return;

@@ -1,5 +1,10 @@
 # Changes
 
+## 1.15.0
+
+- Adds a Shuffle: Options page with seven switches: map order, difficulty that follows progress, tiered loot, gun rooms, only new blueprints, keep taking blueprints and the blueprint alarm. All are on by default, so nothing changes until you turn one off.
+- In co-op, LionMan Coop 0.7.2 uses the host's options for everyone.
+
 ## 1.14.1
 
 - The launcher can now update this mod from GitHub. Nothing else changed.

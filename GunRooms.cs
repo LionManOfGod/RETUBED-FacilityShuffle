@@ -27,7 +27,7 @@ public sealed partial class FacilityShuffle
     static List<RoomPlan> StockRooms(List<RoomPlan> rooms)
     {
         var equipment = standaloneRooms ?? FacilityShuffle.equipment;
-        if (equipment == null || !owner) return rooms;
+        if (Off(Toggles.GunRooms) || equipment == null || !owner) return rooms;
         var special = rooms.Where(r => r.instance && TierLoot.IsGunRoom(r.instance.Profile)).ToList();
         if (special.Count == 0) return rooms;
         var ordinary = new List<RoomPlan>(rooms);

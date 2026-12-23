@@ -26,7 +26,7 @@ public sealed class Probe : BaseUnityPlugin
 
     void Awake()
     {
-        // Each case is "seed,stage,size,enemies".
+        // Each case is "seed,stage,size,enemies" and optionally the options to turn off.
         cases = Environment.GetEnvironmentVariable("SHUFFLE_PROBE").Split(';');
         settings = BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance.Config;
         Application.logMessageReceived += (text, stack, type) => {
@@ -73,6 +73,59 @@ public sealed class Probe : BaseUnityPlugin
         loading = false; next++; at = now + .1f;
     }
     float settle, started;
+    int off;
+    static readonly string[] options = { "Shuffle map order", "Difficulty follows progress", "Tiered loot", "Gun rooms",
+        "Only new blueprints", "Keep taking blueprints", "Blueprint alarm" };
+
+    static object Mod(string field) => AccessTools.Field(BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance.GetType(), field).GetValue(null);
+
+    static void Expect(bool good, string what) { if (!good) throw new InvalidOperationException("Option check failed: " + what); }
+
+    // Compares what each option is meant to change with the level that was built.
+    void CheckOptions(System.Collections.Generic.List<RoomPlan> rooms)
+    {
+        var layouts = (Type[])Mod("layouts");
+        var order = Facility.Run.bakedCampaign[0].levels.Select(l => Array.IndexOf(layouts, l.GetLevel().layout.GetType())).ToArray();
+        int stage = Facility.Run.currentStage.stage;
+        bool native = order.SequenceEqual(Enumerable.Range(0, 6)), moved = order[stage] != stage;
+        Expect(native == ((off & 1) != 0), "map order " + string.Join(",", order));
+        Expect((Mod("active") != null) == (moved && (off & 2) == 0), "difficulty");
+        if (stage < 5) Expect((Mod("equipment") != null) == ((off & 4) == 0), "tiered loot");
+        int gunRooms = rooms.Count(r => r.profile.name.Contains("SecOffice") || r.profile.name.Contains("Microrange") || r.profile.name.Contains("Gunsmith"));
+        if ((off & 8) == 0) Expect(gunRooms > 0, "no gun room"); else Expect(Mod("standaloneRooms") == null, "gun room stock");
+
+        var machines = UnityEngine.Object.FindObjectsByType<Vendo>(FindObjectsSortMode.None).Where(m => m.AttachedCHIPs.Any(c => c)).ToArray();
+        var known = (System.Collections.Generic.HashSet<string>)AccessTools.Method(BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance.GetType(), "KnownBlueprints").Invoke(null, null);
+        var offered = machines.SelectMany(m => m.AttachedCHIPs).Where(c => c).SelectMany(c => c.StoredItems).ToArray();
+        int owned = offered.Count(i => known.Contains(i.RefId.RefId));
+        if ((off & 16) == 0) Expect(owned == 0, "offered an owned blueprint");
+        else if ((off & 256) != 0 && machines.Length > 0) Expect(owned == offered.Length && owned > 0, "original stock");
+        string taken = "none";
+        var security = Singleton<SecuritySystem>.I;
+        if (machines.Length > 0 && security)
+        {
+            var machine = machines[0];
+            var sockets = (CHIPSocket[])AccessTools.Field(typeof(Vendo), "_chipSockets").GetValue(machine);
+            var update = AccessTools.Method(typeof(Vendo), "UpdateChips");
+            var last = AccessTools.Field(typeof(SecuritySystem), "lastAlertStartTime");
+            bool[] rang = new bool[2];
+            for (int i = 0; i < 2; ++i)
+            {
+                if (SecuritySystem.AlertActive) security.CancelAlert();
+                last.SetValue(security, -100f);
+                // The event the socket sends when a chip comes out.
+                update.Invoke(machine, new object[] { true });
+                rang[i] = SecuritySystem.AlertActive;
+            }
+            if (SecuritySystem.AlertActive) security.CancelAlert();
+            bool locked = sockets.All(s => s.SocketLocked), open = sockets.All(s => !s.SocketLocked);
+            Expect((off & 32) != 0 ? locked : open, "machine lock");
+            Expect(rang[0] == ((off & 64) == 0), "alarm on first chip");
+            if ((off & 32) == 0) Expect(!rang[1], "second alarm");
+            taken = (locked ? "locked" : "open") + (rang[0] ? "+alarm" : "+silent");
+        }
+        Logger.LogInfo($"PROBE options off={off} order={string.Join("", order)} gunrooms={gunRooms} machines={machines.Length} offered={offered.Length} owned={owned} take={taken}");
+    }
     Facility last;
 
     void Load(int[] v)
@@ -85,6 +138,8 @@ public sealed class Probe : BaseUnityPlugin
         shared.SetValue(null, scale ? (Func<int>)(() => v[2]) : null);
         if (!scale) settings[new ConfigDefinition("Level floor area", $"Level {v[1] + 1}")].BoxedValue = v[2];
         settings[new ConfigDefinition("Enemies", $"Level {v[1] + 1} percent")].BoxedValue = v[3];
+        off = v.Length > 4 ? v[4] : 0;
+        for (int i = 0; i < options.Length; ++i) settings[new ConfigDefinition("Options", options[i])].BoxedValue = (off & 1 << i) == 0;
         const string p = "extref://footlong.base/";
         var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>().Single(x => x.RefId.ToString() == p + "FacilityGameMode/FGM_Campaign");
         var campaign = ContentLoadManager.GetAssetsOfType<FacilityCampaign>().Single(x => x.RefId.ToString() == p + "FCampaign_Main");
@@ -94,6 +149,13 @@ public sealed class Probe : BaseUnityPlugin
         config.loadout = mode.GetLoadouts().Select(x => x.GetAsset()).First(x => x && !x.paid && x.IsUnlocked()).RefId;
         Facility.StartRun(config);
         Facility.Run.currentStage = new FacilityRun.StagePointer(0, v[1]);
+        if ((off & 256) != 0)
+        {
+            // This disposable profile now owns every blueprint.
+            SaveManager.CurrentProfile.TryGetComponent<Footlong.VendOS.VendOS.VendOsSaveData>("footlong.base", "VendOS", out var save);
+            if (save == null) throw new InvalidOperationException("No blueprint record in this profile.");
+            foreach (var item in ItemDb.GetAllItems()) save.UploadedItems.Add(item.RefId);
+        }
         started = Time.realtimeSinceStartup;
         FLSceneManager.SceneTransitionAsync(scene, false, false);
     }
@@ -144,6 +206,7 @@ public sealed class Probe : BaseUnityPlugin
         var box = new Bounds(rooms[0].instance.transform.position, Vector3.zero);
         int missing = 0;
         foreach (var room in rooms) if (room.instance) box.Encapsulate(room.instance.transform.position); else missing++;
+        CheckOptions(rooms);
         int hostile = Singleton<AIManager>.I.sosigs.Count(s => s && s.team != AIManager.Team.Friendly);
         int drones = UnityEngine.Object.FindObjectsByType<Weenie>(FindObjectsSortMode.None).Count(w => w.team != AIManager.Team.Friendly);
         Logger.LogInfo($"PROBE {cases[next]} map={Facility.Run.GetCurrentLevel().GetLevel().displayName.Replace(" ", "")} rooms={rooms.Count} missing={missing} " +
@@ -157,6 +220,28 @@ public sealed class Probe : BaseUnityPlugin
             total += Vector3.Cross(mesh.vertices[mesh.indices[i + 1]] - mesh.vertices[mesh.indices[i]],
                 mesh.vertices[mesh.indices[i + 2]] - mesh.vertices[mesh.indices[i]]).magnitude / 2;
         return total;
+    }
+
+    // A picture of the machine's screen, to check that every row fits.
+    void Snapshot()
+    {
+        var screen = page.GetComponentInParent<Canvas>().rootCanvas.GetComponent<RectTransform>();
+        var corners = new Vector3[4];
+        screen.GetWorldCorners(corners);
+        var centre = (corners[0] + corners[2]) / 2;
+        var eye = new GameObject("Probe camera").AddComponent<Camera>();
+        eye.transform.SetPositionAndRotation(centre - screen.forward * .6f, screen.rotation);
+        eye.nearClipPlane = .02f;
+        eye.fieldOfView = 2 * Mathf.Atan(Vector3.Distance(corners[0], corners[1]) * .55f / .6f) * Mathf.Rad2Deg;
+        var target = new RenderTexture(1100, 1100, 24);
+        eye.targetTexture = target;
+        eye.Render();
+        RenderTexture.active = target;
+        var picture = new Texture2D(1100, 1100, TextureFormat.RGB24, false);
+        picture.ReadPixels(new Rect(0, 0, 1100, 1100), 0, 0);
+        RenderTexture.active = null;
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(Environment.GetEnvironmentVariable("RETUBED_LOGS"), "page.png"), picture.EncodeToPNG());
+        Destroy(eye.gameObject);
     }
 
     // Opens the real settings app in the Hub, moves a slider, waits for the
@@ -194,7 +279,7 @@ public sealed class Probe : BaseUnityPlugin
         }
         if (!page.PortInitialized && now < pageLimit) return false;
         string[] keys = page.PortTabs.Keys.Where(k => k.StartsWith("local.retubed.facilityshuffle")).ToArray();
-        if (keys.Length != 2) throw new InvalidOperationException("Expected two settings pages, found " + keys.Length);
+        if (keys.Length != 3) throw new InvalidOperationException("Expected three settings pages, found " + keys.Length);
         if (pageStep == 1)
         {
             foreach (var key in keys)
@@ -202,19 +287,36 @@ public sealed class Probe : BaseUnityPlugin
                 var rows = page.PortTabRows(key);
                 var labels = rows.Select(r => string.Join("=", r.GetComponentsInChildren<TMPro.TMP_Text>(true).Select(t => t.text)));
                 Logger.LogInfo($"PROBE page {page.PortTabs[key].GetComponentInChildren<TMPro.TMP_Text>(true).text}: {string.Join(" | ", labels)}");
+                var switches = rows.Select(r => r.GetComponent<Footlong.VendOS.UI.VendOSToggle>()).Where(t => t).ToArray();
+                if (switches.Length > 0)
+                {
+                    Expect(switches.Length == 7 && switches.All(t => t.IsOn), "switch rows");
+                    foreach (var t in switches) t.ToggleOff();
+                    page.PortTabs[key].onClick.Invoke();
+                    continue;
+                }
                 rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = key.Contains("Size") ? 3133 : 133;
             }
             pageStep = 2;
             return false;
         }
         string saved = System.IO.File.ReadAllText(settings.ConfigFilePath);
+        var scroll = page.PortInputContainer.GetComponentInParent<UnityEngine.UI.ScrollRect>(true);
+        var heights = page.PortTabs.Keys.Select(k => page.PortTabRows(k)?.Count ?? 0).ToArray();
+        var view = scroll ? (scroll.viewport ? scroll.viewport : (RectTransform)scroll.transform) : (RectTransform)page.PortInputContainer.parent;
+        var tabs = page.PortButtonContainer.GetComponentInParent<UnityEngine.UI.ScrollRect>(true);
+        Logger.LogInfo($"PROBE fit tab={page.PortCurrentTab} scroll={(scroll ? scroll.vertical : false)} view={view.rect.height:0} content={((RectTransform)page.PortInputContainer).rect.height:0} rows on each page={string.Join(",", heights)} tabs={page.PortTabs.Count} tabscroll={(tabs ? tabs.vertical : false)}");
+        Snapshot();
+        Expect(options.All(o => saved.Contains(o + " = false")), "switches not saved");
         bool stored = saved.Contains("Level 1 = 3000") && saved.Contains("Level 1 percent = 130");
         foreach (var key in keys)
             page.PortTabRows(key).Select(r => r.GetComponentInChildren<UnityEngine.UI.Button>(true)).Last(b => b && b.GetComponentInChildren<TMPro.TMP_Text>(true)?.text == "Reset to defaults").onClick.Invoke();
         int size = (int)settings[new ConfigDefinition("Level floor area", "Level 1")].BoxedValue;
         int enemies = (int)settings[new ConfigDefinition("Enemies", "Level 1 percent")].BoxedValue;
         if (!stored || size != 0 || enemies != 200) throw new InvalidOperationException($"Settings page failed: saved={stored} size={size} enemies={enemies}");
-        Logger.LogInfo("PROBE page saved both sliders and reset to 0 and 200");
+        Expect(options.All(o => (bool)settings[new ConfigDefinition("Options", o)].BoxedValue), "switches not reset");
+        Expect(keys.SelectMany(k => page.PortTabRows(k)).Select(r => r.GetComponent<Footlong.VendOS.UI.VendOSToggle>()).Where(t => t).All(t => t.IsOn), "switch display");
+        Logger.LogInfo("PROBE page saved sliders and switches and reset them");
         pageStep = 3;
         return true;
     }

@@ -32,9 +32,24 @@ single-facility runs in those modes.
 
 ## Settings
 
-Open **ConfiguR** in the game. Each page has one slider per level of the
-run and a reset button. Level 1 is the first facility you enter, whichever
-map that is. Changes apply to the next level you load.
+Open **ConfiguR** in the game. There are three pages, each with a reset
+button. Changes apply to the next level you load, except the map order, which
+applies to the next run you start.
+
+**Shuffle: Options** turns each feature on or off. Everything is on by default.
+
+| Option | When it is off |
+|---|---|
+| Shuffle map order | Facilities appear in the game's own order. |
+| Difficulty follows progress | Each map keeps its own enemies, so a late map can come first at full strength. |
+| Tiered loot | Each map uses the loot the game gives it. |
+| Gun rooms | No gun rooms are added, and the game's own ones have normal loot. |
+| Only new blueprints | Field machines can offer blueprints you already have. |
+| Keep taking blueprints | A machine locks after you take one chip, as in the original game. |
+| Blueprint alarm | Taking a chip does not set off the alarm. |
+
+The other two pages have one slider per level of the run. Level 1 is the first
+facility you enter, whichever map that is.
 
 - **Shuffle: Size** — The floor area you want, from 2000 to 6500 square
   metres, whichever map appears. The default, 0, keeps the map's own size.
@@ -77,8 +92,9 @@ so a copy you compile yourself cannot join someone using the release, even
 when the source is identical. Either everyone has the mod on or everyone
 has it off.
 
-With RETUBED Co-op 0.3.2 or later, the host's level sizes and enemy settings
-apply to everyone. Older versions need the same sizes on every PC.
+With LionMan Coop 0.7.2 or later, the host's options, level sizes and enemy
+settings apply to everyone. Older co-op versions ignore the options and keep
+everything on.
 
 ## Known limits
 

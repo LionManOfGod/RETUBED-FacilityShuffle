@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    # Each case is "seed,stage (0-5),size,enemies".
+    # Each case is "seed,stage (0-5),size,enemies". A fifth number turns options
+    # off: 1 map order, 2 difficulty, 4 loot, 8 gun rooms, 16 new blueprints,
+    # 32 keep taking, 64 alarm. Add them together.
     [string[]]$Cases = $(foreach ($set in '101,50,0','202,100,200','303,200,400') { $v = $set -split ','; 0..5 | ForEach-Object { "$($v[0]),$_,$($v[1]),$($v[2])" } }),
     [string]$SourceSlot,
     [string[]]$Also = @(),
@@ -34,7 +36,7 @@ $null = $process.StandardOutput.ReadToEndAsync()
 if (!$process.WaitForExit($Seconds * 1000)) { $process.Kill($true); $timeout = $true }
 $log = Get-ChildItem "$lab\logs" -Filter 'player_*.log' | Select-Object -Last 1
 $lines = Get-Content -LiteralPath $log.FullName
-$lines -match 'Shuffle Probe\] PROBE|Facility Shuffle\] (Level|Enemies|Seed)|settings page' | ForEach-Object { $_ -replace '^\[Info\s*:\s*','[' }
+$lines -match 'Shuffle Probe\] PROBE|Facility Shuffle\] (Level|Enemies|Seed|Options|Stage|Loot|Gun room)|settings page' | ForEach-Object { $_ -replace '^\[Info\s*:\s*','[' }
 $done = @($lines -match 'PROBE \d+,').Count
 $lines | Select-String '^\[(Error|Warning)\s*:|Exception' | Group-Object Line | Sort-Object Count -Descending | Select-Object -First 12 | ForEach-Object { "$($_.Count)x $($_.Name)" }
 "log $($log.FullName)"

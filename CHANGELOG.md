@@ -1,5 +1,9 @@
 # Changes
 
+## 1.14.1
+
+- The launcher can now update this mod from GitHub. Nothing else changed.
+
 ## 1.14.0
 
 - Size sliders now set a floor area in square metres instead of a percentage, so a level can be small or large whichever map appears. 0 keeps the map's own size. Size settings from 1.13.0 start again at 0.

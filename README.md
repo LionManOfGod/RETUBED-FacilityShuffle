@@ -67,6 +67,8 @@ has in the normal campaign.
 To remove the mod, turn it off or delete it in the mod list. Finish or
 abandon a shuffled run first.
 
+Turn on **Check for updates automatically** in the launcher to get new versions there. They come from this GitHub page.
+
 ## Play in co-op
 
 It works with [RETUBED Co-op](https://github.com/LionManOfGod/RETUBED-Coop).

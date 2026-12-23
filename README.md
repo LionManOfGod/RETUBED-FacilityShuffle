@@ -36,13 +36,23 @@ Open **ConfiguR** in the game. Each page has one slider per level of the
 run and a reset button. Level 1 is the first facility you enter, whichever
 map that is. Changes apply to the next level you load.
 
-- **Shuffle: Size** — 50 to 200 percent. The default, 100, is the game's own
-  size for each map. Larger levels get more rooms and longer hallways.
-  Smaller ones lose optional rooms, bathrooms and hallway length, but keep
-  their main rooms. The Bridge only changes its spacing.
+- **Shuffle: Size** — The floor area you want, from 2000 to 6500 square
+  metres, whichever map appears. The default, 0, keeps the map's own size.
+  Results vary with the rooms each run picks, usually within about 15 percent.
+  A map that cannot reach the number gets as close as it can (see below).
 - **Shuffle: Enemies** — 0 to 400 percent of the game's own number. The
   default is 200. Bosses, key card guards, staff and other characters built
   into a room always stay, so 0 is quiet but not empty.
+
+| Map | Smallest | Normal | Largest |
+|---|---|---|---|
+| Infected and Upper Reach | 2000 | 2200 | 5700 |
+| Offices | 2900 | 3000 | 5000 |
+| Warehouses | 2700 | 4200 | 6700 |
+| Habs | 3700 | 3800 | 5000 |
+| Stilts | 3900 | 4400 | 6400 |
+
+These are averages in square metres. The Bridge is always about 600.
 
 Large levels with 300 or 400 percent enemies can hold over 200 hostiles and
 may run slowly. In single-facility runs, each map uses the level number it

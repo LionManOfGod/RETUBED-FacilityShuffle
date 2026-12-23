@@ -50,15 +50,22 @@ public sealed class Probe : BaseUnityPlugin
             if (at == 0) at = now + 6;
             if (now < at) return;
             if (next == cases.Length) { Logger.LogInfo("PROBE done"); Application.Quit(0); enabled = false; return; }
-            if (next == 0 && !CheckPage(now)) return;
+            if (next == 0 && Environment.GetEnvironmentVariable("SHUFFLE_PAGE") == "1" && !CheckPage(now)) return;
             Load(cases[next].Split(',').Select(int.Parse).ToArray());
             loading = true; errors = 0; at = now + 60;
             return;
         }
         var facility = UnityEngine.Object.FindFirstObjectByType<Facility>();
-        if (now > at) throw new TimeoutException("Level did not finish: " + cases[next]);
+        if (now > at) throw new TimeoutException($"Level did not finish: {cases[next]} state={(facility ? facility.State.ToString() : "none")} generated={facility && facility.levelGen.DoneGenerating} settle={settle}");
         if (!facility || facility == last || facility.State != Facility.GameState.Playing || !facility.levelGen.DoneGenerating) return;
-        if (settle == 0) { settle = now + 1.5f; return; }
+        if (settle == 0)
+        {
+            // Doors and locks cut the walkable mesh. Clear them so the check
+            // shows whether the rooms really connect.
+            foreach (var door in UnityEngine.Object.FindObjectsByType<NavMeshObstacle>(FindObjectsSortMode.None)) door.enabled = false;
+            settle = now + .7f;
+            return;
+        }
         if (now < settle) return;
         settle = 0;
         last = facility;
@@ -70,7 +77,13 @@ public sealed class Probe : BaseUnityPlugin
 
     void Load(int[] v)
     {
-        settings[new ConfigDefinition("Level size", $"Level {v[1] + 1} percent")].BoxedValue = v[2];
+        // Up to 400 is the internal scale used for calibration. Anything larger
+        // (or zero) is a floor area, set the way the slider sets it.
+        var shared = BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance.GetType().Assembly
+            .GetType("StageSize").GetField("Shared", BindingFlags.Static | BindingFlags.NonPublic);
+        bool scale = v[2] > 0 && v[2] <= 400;
+        shared.SetValue(null, scale ? (Func<int>)(() => v[2]) : null);
+        if (!scale) settings[new ConfigDefinition("Level floor area", $"Level {v[1] + 1}")].BoxedValue = v[2];
         settings[new ConfigDefinition("Enemies", $"Level {v[1] + 1} percent")].BoxedValue = v[3];
         const string p = "extref://footlong.base/";
         var mode = ContentLoadManager.GetAssetsOfType<FacilityGameMode>().Single(x => x.RefId.ToString() == p + "FacilityGameMode/FGM_Campaign");
@@ -105,6 +118,21 @@ public sealed class Probe : BaseUnityPlugin
                     if (room.profile.name.Contains("Trainstation"))
                         for (int i = 1; i < path.corners.Length; ++i) walk += Vector3.Distance(path.corners[i - 1], path.corners[i]);
                 }
+        // A room's origin can sit off the mesh, so try points across the room.
+        bool Near(RoomPlan room)
+        {
+            for (int dx = -2; dx <= 2; ++dx) for (int dz = -2; dz <= 2; ++dz) for (int dy = -1; dy <= 1; ++dy)
+                if (NavMesh.SamplePosition(room.instance.transform.position + new Vector3(dx * 4, dy * 3, dz * 4), out var b, 2, NavMesh.AllAreas) &&
+                    NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete) return true;
+            return false;
+        }
+        var lost = rooms.Where(room => room.instance && !Near(room)).ToArray();
+        string cut = lost.Length + ":" + string.Join(",", lost.Take(6).Select(room => room.profile.name.Replace("Room_Bunker_", "")));
+        if (Environment.GetEnvironmentVariable("SHUFFLE_PITS") == "1")
+            Logger.LogInfo("PROBE pits " + string.Join(" ", rooms.Where(r => r.profile.name.Contains("Warehouse")).Select(r => {
+                var spots = r.entranceDoors == null ? new Vector3[0] : r.instance.GetComponentsInChildren<Transform>().Where(t => t.name.IndexOf("entrance", StringComparison.OrdinalIgnoreCase) >= 0).Select(t => t.position).ToArray();
+                int ok = spots.Count(v => NavMesh.SamplePosition(v, out var b, 3, NavMesh.AllAreas) && NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete);
+                return $"{r.profile.name.Replace("Room_", "").Replace("Bunker_", "")}@{r.verticalPosition}={ok}/{spots.Length}{(lost.Contains(r) ? "CUT" : "")}"; })));
         int exits = UnityEngine.Object.FindObjectsByType<SosigGrinder>(FindObjectsSortMode.None).Length;
         float cells = NavMesh.CalculateTriangulation() is var mesh ? Area(mesh) : 0;
         var tracked = new System.Collections.Generic.HashSet<Sosig>(level.sosigs.Select(f =>
@@ -118,8 +146,8 @@ public sealed class Probe : BaseUnityPlugin
         foreach (var room in rooms) if (room.instance) box.Encapsulate(room.instance.transform.position); else missing++;
         int hostile = Singleton<AIManager>.I.sosigs.Count(s => s && s.team != AIManager.Team.Friendly);
         int drones = UnityEngine.Object.FindObjectsByType<Weenie>(FindObjectsSortMode.None).Count(w => w.team != AIManager.Team.Friendly);
-        Logger.LogInfo($"PROBE {cases[next]} map={creator.GetType().Name.Replace("LevelLayoutCreator", "")} rooms={rooms.Count} missing={missing} " +
-            $"span={box.size.x:0}x{box.size.z:0} hostile={hostile} drones={drones} reached={reached}/{rooms.Count} exits={exits} floor={cells:0}m2 walk={walk:0}m errors={errors} load={now - started:0.0}s");
+        Logger.LogInfo($"PROBE {cases[next]} map={Facility.Run.GetCurrentLevel().GetLevel().displayName.Replace(" ", "")} rooms={rooms.Count} missing={missing} " +
+            $"span={box.size.x:0}x{box.size.z:0} hostile={hostile} drones={drones} reached={reached}/{rooms.Count} exits={exits} floor={cells:0}m2 walk={walk:0}m cut={cut} errors={errors} load={now - started:0.0}s");
     }
 
     static float Area(NavMeshTriangulation mesh)
@@ -174,20 +202,19 @@ public sealed class Probe : BaseUnityPlugin
                 var rows = page.PortTabRows(key);
                 var labels = rows.Select(r => string.Join("=", r.GetComponentsInChildren<TMPro.TMP_Text>(true).Select(t => t.text)));
                 Logger.LogInfo($"PROBE page {page.PortTabs[key].GetComponentInChildren<TMPro.TMP_Text>(true).text}: {string.Join(" | ", labels)}");
-                rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = 133;
+                rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = key.Contains("Size") ? 3133 : 133;
             }
             pageStep = 2;
             return false;
         }
         string saved = System.IO.File.ReadAllText(settings.ConfigFilePath);
-        int count = saved.Split(new[] { "Level 1 percent = 130" }, StringSplitOptions.None).Length - 1 +
-            saved.Split(new[] { "percent = 130" }, StringSplitOptions.None).Length - 1;
+        bool stored = saved.Contains("Level 1 = 3000") && saved.Contains("Level 1 percent = 130");
         foreach (var key in keys)
             page.PortTabRows(key).Select(r => r.GetComponentInChildren<UnityEngine.UI.Button>(true)).Last(b => b && b.GetComponentInChildren<TMPro.TMP_Text>(true)?.text == "Reset to defaults").onClick.Invoke();
-        int size = (int)settings[new ConfigDefinition("Level size", "Level 1 percent")].BoxedValue;
+        int size = (int)settings[new ConfigDefinition("Level floor area", "Level 1")].BoxedValue;
         int enemies = (int)settings[new ConfigDefinition("Enemies", "Level 1 percent")].BoxedValue;
-        if (count != 4 || size != 100 || enemies != 200) throw new InvalidOperationException($"Settings page failed: saved={count} size={size} enemies={enemies}");
-        Logger.LogInfo("PROBE page saved both sliders and reset to 100 and 200");
+        if (!stored || size != 0 || enemies != 200) throw new InvalidOperationException($"Settings page failed: saved={stored} size={size} enemies={enemies}");
+        Logger.LogInfo("PROBE page saved both sliders and reset to 0 and 200");
         pageStep = 3;
         return true;
     }

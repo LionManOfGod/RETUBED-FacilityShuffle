@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using BepInEx.Configuration;
 using Footlong;
@@ -12,14 +13,15 @@ using UnityEngine.UI;
 using Math = System.Math;
 using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 
-// RETUBED Co-op supplies the host's level size, because every PC builds the
-// level itself. Zero means there is no shared size, so use the local setting.
+// RETUBED Co-op supplies the host's scale, because every PC builds the level
+// itself. Zero means there is no shared scale, so use the local setting. The
+// scale is an internal percentage: 100 is the map's own recipe.
 internal static class StageSize
 {
     internal static Func<int> Shared = null;
-    internal static int Local(FacilityRun run, FacilityRun.StagePointer at) => FacilityShuffle.LocalSize(FacilityShuffle.LevelNumber(run, at));
+    internal static int Local(FacilityRun run, FacilityRun.StagePointer at) =>
+        FacilityShuffle.ScaleFor(run.GetLevel(at)?.GetLevel()?.layout, FacilityShuffle.TargetArea(FacilityShuffle.LevelNumber(run, at)));
 }
-
 public sealed partial class FacilityShuffle
 {
     const int Step = 10, Stages = 6;
@@ -28,6 +30,7 @@ public sealed partial class FacilityShuffle
     {
         internal string page, label;
         internal int min, max, initial;
+        internal Func<float, int> snap;
         internal ConfigEntry<int> setting;
         internal Slider row;
     }
@@ -40,27 +43,49 @@ public sealed partial class FacilityShuffle
         Config.SaveOnConfigSet = false;
         for (int i = 0; i < Stages; ++i)
         {
-            sizes[i] = Bind("Level size", "Shuffle: Size", i, 50, 200, 100,
-                "Level size in percent. 100 is the game's own size for whichever map appears at this level.");
-            enemies[i] = Bind("Enemies", "Shuffle: Enemies", i, 0, 400, 200,
+            sizes[i] = Bind("Level floor area", $"Level {i + 1}", "Shuffle: Size", $"Level {i + 1} size (0 = default)", 0, LargestArea, 0, SnapArea,
+                "Target floor area in square metres, 2000 to 6500. 0 keeps the size of whichever map appears at this level.");
+            enemies[i] = Bind("Enemies", $"Level {i + 1} percent", "Shuffle: Enemies", $"Level {i + 1} enemies (%)", 0, 400, 200, Snap,
                 "Regular enemies in percent. 100 is the game's own number.");
-        }
-        Config.Save();
+        }        Config.Save();
         ConfigPage.PortPagesRequested += AddSettings;
     }
 
-    StageControl Bind(string section, string page, int stage, int min, int max, int initial, string help)
-    {
-        string label = $"Level {stage + 1} {(section == "Enemies" ? "enemies" : "size")} (%)";
-        return new StageControl { page = page, label = label, min = min, max = max, initial = initial,
-            setting = Config.Bind(section, $"Level {stage + 1} percent", initial,
-                new ConfigDescription(help, new AcceptableValueRange<int>(min, max))) };
-    }
+    StageControl Bind(string section, string key, string page, string label, int min, int max, int initial, Func<float, int> snap, string help) =>
+        new StageControl { page = page, label = label, min = min, max = max, initial = initial, snap = snap,
+            setting = Config.Bind(section, key, initial, new ConfigDescription(help, new AcceptableValueRange<int>(min, max))) };
 
+    const int SmallestArea = 2000, LargestArea = 6500, AreaStep = 500;
     static int Snap(float value) => (int)Math.Round(value / Step) * Step;
-    internal static int LocalSize(int stage) =>
-        stage >= 0 && stage < Stages && sizes[stage] != null ? Snap(sizes[stage].setting.Value) : 100;
+    static int SnapArea(float value) => value < SmallestArea / 2 ? 0 :
+        Math.Max(SmallestArea, (int)Math.Round(value / AreaStep, MidpointRounding.AwayFromZero) * AreaStep);
 
+    internal static int TargetArea(int stage) =>
+        stage >= 0 && stage < Stages && sizes[stage] != null ? SnapArea(sizes[stage].setting.Value) : 0;
+
+    // Average walkable floor area measured in the game at each scale. Steps
+    // are uneven because one more warehouse or Stilts platform is a big jump.
+    static readonly Dictionary<Type, (int scale, int area)[]> measured = new Dictionary<Type, (int, int)[]>
+    {
+        [typeof(LevelLayoutCreatorSimpleBranch)] = new[] { (50, 2020), (100, 2240), (110, 2900), (150, 3900), (200, 5650) },
+        [typeof(LevelLayoutCreatorLoop)] = new[] { (50, 2900), (100, 2950), (150, 4130), (200, 4980) },
+        [typeof(LevelLayoutCreatorLinear2Layer)] = new[] { (50, 2680), (100, 4150), (120, 4300), (130, 5300), (200, 6700) },
+        [typeof(LevelLayoutCreatorHabs)] = new[] { (50, 3750), (100, 3830), (150, 4450), (200, 4950) },
+        [typeof(LevelLayoutCreatorStilts)] = new[] { (50, 3920), (100, 4380), (140, 4600), (150, 6300), (200, 6390) }
+    };
+
+    internal static int ScaleFor(LevelLayoutCreator layout, int area)
+    {
+        if (area <= 0 || layout == null || !measured.TryGetValue(layout.GetType(), out var points)) return 100;
+        if (area <= points[0].area) return points[0].scale;
+        for (int i = 1; i < points.Length; ++i)
+        {
+            var (low, high) = (points[i - 1], points[i]);
+            if (area <= high.area)
+                return Snap(low.scale + (high.scale - low.scale) * (area - low.area) / (float)(high.area - low.area));
+        }
+        return points[points.Length - 1].scale;
+    }
     void AddSettings(ConfigPage page)
     {
         AddPage(page, sizes);
@@ -78,13 +103,13 @@ public sealed partial class FacilityShuffle
             var slider = row.GetComponentInChildren<Slider>(true);
             slider.wholeNumbers = true;
             row.RoundToInt = true;
-            row.SetOptions(control.label, control.min, control.max, () => Snap(control.setting.Value));
+            row.SetOptions(control.label, control.min, control.max, () => control.snap(control.setting.Value));
             slider.SetValueWithoutNotify(slider.value == control.min ? control.max : control.min);
-            slider.value = Snap(control.setting.Value);
+            slider.value = control.snap(control.setting.Value);
             control.row = slider;
             row.OnChange.AddListener(v => {
                 if (syncing) return;
-                control.setting.Value = Snap(v);
+                control.setting.Value = control.snap(v);
                 Show(control);
                 saveAt = Time.unscaledTime + .5f;
             });
@@ -122,9 +147,10 @@ public sealed partial class FacilityShuffle
     static void ApplySize(LevelLayoutCreator layout, int stage)
     {
         int shared = StageSize.Shared?.Invoke() ?? 0;
-        int percent = shared > 0 ? shared : LocalSize(stage);
+        int area = TargetArea(stage);
+        int percent = shared > 0 ? shared : ScaleFor(layout, area);
         if (percent < 50 || percent > 200) throw new InvalidOperationException("Invalid level size " + percent);
-        log.LogInfo($"Level {stage + 1} size: {percent}%{(shared > 0 ? " from the co-op host" : "")}.");
+        log.LogInfo($"Level {stage + 1} size: {percent}%{(shared > 0 ? " from the co-op host" : area > 0 ? $" for {area} m2" : "")}.");
         if (percent == 100) return;
         float size = percent / 100f;
 
@@ -140,11 +166,16 @@ public sealed partial class FacilityShuffle
         {
             case LevelLayoutCreatorLoop: Change<int>(layout, "loopRoomCount", v => Count(v, size, 3)); break;
             case LevelLayoutCreatorLinear2Layer:
-                // The second staircase joins room 2, so a single room drops both.
-                Change<int>(layout, "linearRoomCount", v => Count(v, size, 1));
-                if (Count(2, size, 1) < 2) Change<int[]>(layout, "connectionLocations", v => new int[0]);
+                // The game gives every room pair its own staircase. Keep that, or
+                // the way out can depend on crossing a room full of pits.
+                int pairs = 0;
+                Change<int>(layout, "linearRoomCount", v => pairs = Count(v, size, 1));
+                Change<int[]>(layout, "connectionLocations", v => Enumerable.Range(1, pairs - 1).ToArray());
                 break;
-            case LevelLayoutCreatorHabs: Change<int>(layout, "endRoomCount", v => Count(v, size, 1)); break;
+            case LevelLayoutCreatorHabs:
+                // The hub is one huge room, so growing takes several more quarters.
+                Change<int>(layout, "endRoomCount", v => v + Math.Max(0, (int)Math.Round(4 * (size - 1))));
+                break;
             case LevelLayoutCreatorStilts:
                 Change<int>(layout, "stiltRoomCount", v => Count(v, size, 1));
                 if (size < 1)
@@ -152,11 +183,12 @@ public sealed partial class FacilityShuffle
                         "endIntermediateRoomChance", "intermediateSupplyRoomChance" }) Change<float>(layout, name, v => v * size);
                 break;
             case LevelLayoutCreatorSimpleBranch:
-                // Reach lists its rooms one by one. Repeat the first pool on each side.
-                int extra = Math.Max(0, (int)Math.Round(3 * (size - 1)));
-                Change<ExternalReference<RoomPool>[]>(layout, "branchRoomPoolsRight", v => Repeat(v, (extra + 1) / 2));
+                // Reach lists its rooms one by one. Add combat rooms to both sides.
+                int extra = Math.Max(0, (int)Math.Round(12 * (size - 1)));
+                ExternalReference<RoomPool>[] right = null;
+                Change<ExternalReference<RoomPool>[]>(layout, "branchRoomPoolsRight", v => { right = v; return Repeat(v, right, (extra + 1) / 2); });
                 Change<ExternalReference<RoomPool>[]>(layout, "branchRoomPoolsLeft", v =>
-                    size <= .6f ? new ExternalReference<RoomPool>[0] : Repeat(v, extra / 2));
+                    size <= .6f ? new ExternalReference<RoomPool>[0] : Repeat(v, right, extra / 2));
                 break;
         }
     }
@@ -172,11 +204,11 @@ public sealed partial class FacilityShuffle
     static int Count(int value, float size, int least) =>
         value == 0 ? 0 : Math.Max(Math.Min(value, least), (int)Math.Round(value * size, MidpointRounding.AwayFromZero));
 
-    static ExternalReference<RoomPool>[] Repeat(ExternalReference<RoomPool>[] pools, int extra)
+    static ExternalReference<RoomPool>[] Repeat(ExternalReference<RoomPool>[] pools, ExternalReference<RoomPool>[] source, int extra)
     {
-        if (extra == 0 || pools.Length == 0) return pools;
+        if (extra == 0 || source.Length == 0) return pools;
         var list = new List<ExternalReference<RoomPool>>(pools);
-        for (int i = 0; i < extra; ++i) list.Insert(0, pools[0]);
+        for (int i = 0; i < extra; ++i) list.Insert(0, source[0]);
         return list.ToArray();
     }
 

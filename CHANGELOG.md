@@ -1,5 +1,13 @@
 # Changes
 
+## 1.16.0
+
+- Level sizes are percentages again, from -80 to 200, and now compare with the level instead of the map. At the default, 0, a big map on level 1 is built about as large as the first level normally is. Size settings from 1.15.0 start again at 0.
+- Offices, Warehouses and Habs can grow larger than before.
+- The machine at the end of Habs is full of random blueprints you do not have yet.
+- New **Shuffle: NPCs** page: the spawn chance of each kind of enemy, 100 percent by default.
+- For co-op, use LionMan Coop 0.10.0 or later.
+
 ## 1.15.0
 
 - Adds a Shuffle: Options page with seven switches: map order, difficulty that follows progress, tiered loot, gun rooms, only new blueprints, keep taking blueprints and the blueprint alarm. All are on by default, so nothing changes until you turn one off.

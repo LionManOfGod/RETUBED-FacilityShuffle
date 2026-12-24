@@ -11,11 +11,12 @@ using Footlong.ProcGen;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.AI;
+using Math = System.Math;
 using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.15.0")]
+[BepInPlugin(Id, "Facility Shuffle", "1.16.0")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -305,6 +306,42 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         return false;
     }
 
+    // Habs has no field machines, only the empty one at the way out. Fill every
+    // port with new blueprints. The level calls this once its rooms stand.
+    [HarmonyPrefix, HarmonyPatch(typeof(LevelLayoutUtils.VendoSpawner), "Spawn")]
+    static void FillHabsMachine(int __2)
+    {
+        if (Off(Toggles.Blueprints) || !owner || !waiting ||
+            !(Facility.Run?.GetCurrentLevel()?.GetLevel()?.layout is LevelLayoutCreatorHabs)) return;
+        try
+        {
+            var known = KnownBlueprints();
+            var rng = new System.Random(__2);
+            var fresh = ItemDb.GetAllItems().Where(i => i && Missing(known, i.RefId.RefId) &&
+                i.TryGetProperty<ItemVendableDef>(out _) && i.TryGetProperty<ItemSpawnerDef>(out var spawner) && !spawner.IsHidden &&
+                i.TryGetProperty<ItemLootDef>(out var loot) && loot.Incidence > 0)
+                .Distinct().OrderBy(i => i.RefId.RefId, StringComparer.Ordinal).ToList();
+            foreach (var machine in UnityEngine.Object.FindObjectsByType<Vendo>(FindObjectsSortMode.None).OrderBy(m => m.transform.position.sqrMagnitude))
+            {
+                int ports = ((CHIPSocket[])chipSockets.GetValue(machine)).Length, chips = 0, items = 0;
+                for (; chips < ports && fresh.Count > 0; ++chips)
+                {
+                    var chip = machine.SpawnChip();
+                    if (!chip) break;
+                    // Leave something for the other ports when little is missing.
+                    for (int n = Math.Min(3, (fresh.Count + ports - chips - 1) / (ports - chips)); n > 0; --n, ++items)
+                    {
+                        int pick = rng.Next(fresh.Count);
+                        chip.StoredItems.Add(fresh[pick]);
+                        fresh.RemoveAt(pick);
+                    }
+                }
+                log.LogInfo($"Habs machine: {items} new blueprints on {chips} of {ports} chips, {fresh.Count} left.");
+            }
+        }
+        catch (Exception ex) { log.LogError(ex); }
+    }
+
     static TierLoot equipment;
 
     [HarmonyPrefix, HarmonyPatch(typeof(LootPatternDef), nameof(LootPatternDef.GenerateLoot))]
@@ -525,6 +562,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
                 occupied.Add(drone.transform.position);
             // Copy the lists first, because both paths change the level's own list.
             float carry = 0;
+            chances.Clear();
             var groups = pending.Where(b => ReferenceEquals(b.level, level)).Select(b => (batch: b,
                 units: level.sosigs.GetRange(b.first, System.Math.Min(b.end, level.sosigs.Count) - b.first))).ToList();
             foreach (var (batch, units) in groups)
@@ -559,7 +597,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             var settings = original.mode == FacilitySosig.Mode.Spawner
                 ? original.spawner.spawnParams : original.spawnParams;
             if (settings == null || settings.team == AIManager.Team.Friendly || !original.Alive) continue;
-            int copies = Copies(ref carry);
+            int copies = Copies(KindOf(original.profile), ref carry);
             if (copies < 0)
             {
                 // A key card may be the only way through this level.
@@ -586,7 +624,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         foreach (var drone in batch.drones)
         {
             if (!drone.unit || drone.unit.team == AIManager.Team.Friendly) continue;
-            int copies = Copies(ref carry);
+            int copies = Copies(Drones, ref carry);
             if (copies < 0) { UnityEngine.Object.Destroy(drone.unit.gameObject); removed++; continue; }
             var pose = drone.unit.transform;
             for (int n = 0; n < copies; n++)

@@ -24,7 +24,11 @@ you go, so each campaign plays differently.
 - **Useful VendO machines** — Field machines offer blueprints you have not
   unlocked yet. Taking chips sets off one alarm per machine and no longer
   locks the other sockets.
-- **Level size** — Make each level of the run smaller or larger.
+- **Full Habs machine** — The machine at the end of Habs has a chip in every
+  port, with random blueprints you do not have yet.
+- **Level size** — Each level is about as large as that level normally is,
+  whichever map appears. You can make it smaller or larger.
+- **NPC spawn chance** — Choose how often each kind of enemy appears.
 
 The shuffled route and tiered loot apply to six-stage Campaign and Free Play
 runs. Extra enemies, gun rooms and VendO changes also apply to supported
@@ -32,7 +36,7 @@ single-facility runs in those modes.
 
 ## Settings
 
-Open **ConfiguR** in the game. There are three pages, each with a reset
+Open **ConfiguR** in the game. There are four pages, each with a reset
 button. Changes apply to the next level you load, except the map order, which
 applies to the next run you start.
 
@@ -44,30 +48,37 @@ applies to the next run you start.
 | Difficulty follows progress | Each map keeps its own enemies, so a late map can come first at full strength. |
 | Tiered loot | Each map uses the loot the game gives it. |
 | Gun rooms | No gun rooms are added, and the game's own ones have normal loot. |
-| Only new blueprints | Field machines can offer blueprints you already have. |
+| Only new blueprints | Machines can offer blueprints you already have, and the Habs machine stays as the game made it. |
 | Keep taking blueprints | A machine locks after you take one chip, as in the original game. |
 | Blueprint alarm | Taking a chip does not set off the alarm. |
 
-The other two pages have one slider per level of the run. Level 1 is the first
-facility you enter, whichever map that is.
+The size and enemy pages have one slider per level of the run. Level 1 is the
+first facility you enter, whichever map that is.
 
-- **Shuffle: Size** — The floor area you want, from 2000 to 6500 square
-  metres, whichever map appears. The default, 0, keeps the map's own size.
-  Results vary with the rooms each run picks, usually within about 15 percent.
-  A map that cannot reach the number gets as close as it can (see below).
+- **Shuffle: Size** — From -80 to 200 percent. The default, 0, is about the
+  normal size of that level. If Warehouses, a big map, comes first, it is
+  built about as large as the first level normally is. 100 is twice that size
+  and -50 is half. A map that cannot get that small or large gets as close
+  as it can (see below). The Bridge always keeps its size.
 - **Shuffle: Enemies** — 0 to 400 percent of the game's own number. The
   default is 200. Bosses, key card guards, staff and other characters built
   into a room always stay, so 0 is quiet but not empty.
+- **Shuffle: NPCs** — One slider per kind of enemy, 0 to 300 percent. The
+  default, 100, is the usual chance in the levels where the game puts that
+  kind. 0 removes it. This works on top of the enemy slider, and does not
+  bring a kind into levels where it does not belong.
 
 | Map | Smallest | Normal | Largest |
 |---|---|---|---|
 | Infected and Upper Reach | 2000 | 2200 | 5700 |
-| Offices | 2900 | 3000 | 5000 |
-| Warehouses | 2700 | 4200 | 6700 |
-| Habs | 3700 | 3800 | 5000 |
+| Offices | 2900 | 3000 | 6200 |
+| Warehouses | 2700 | 4200 | 9200 |
+| Habs | 3700 | 3800 | 6300 |
 | Stilts | 3900 | 4400 | 6400 |
 
-These are averages in square metres. The Bridge is always about 600.
+These are averages in square metres. Without shuffling, the levels are normally
+2200, 3000, 4200, 3800 and 4400, and the Bridge is about 600. So Habs or Stilts
+as the first level is still larger than usual.
 
 Large levels with 300 or 400 percent enemies can hold over 200 hostiles and
 may run slowly. In single-facility runs, each map uses the level number it
@@ -92,7 +103,7 @@ so a copy you compile yourself cannot join someone using the release, even
 when the source is identical. Either everyone has the mod on or everyone
 has it off.
 
-With LionMan Coop 0.7.2 or later, the host's options, level sizes and enemy
+With LionMan Coop 0.10.0 or later, the host's options, level sizes and enemy
 settings apply to everyone. Older co-op versions ignore the options and keep
 everything on.
 

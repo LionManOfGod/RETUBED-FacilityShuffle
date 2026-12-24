@@ -34,20 +34,22 @@ public sealed partial class FacilityShuffle
         internal ConfigEntry<int> setting;
         internal Slider row;
     }
-    static readonly StageControl[] sizes = new StageControl[Stages], enemies = new StageControl[Stages];
+    static readonly StageControl[] sizes = new StageControl[Stages - 1], enemies = new StageControl[Stages];
     static bool syncing;
     float saveAt;
 
     void BindSettings()
     {
         Config.SaveOnConfigSet = false;
+        for (int i = 0; i < sizes.Length; ++i)
+            sizes[i] = Bind("Level size", $"Level {i + 1} percent", "Shuffle: Size", $"Level {i + 1} size (0 = normal, %)", -80, 200, 0, Snap,
+                "How much smaller or larger than this level normally is, whichever map appears. 0 is the size of the map the game puts here.");
         for (int i = 0; i < Stages; ++i)
         {
-            sizes[i] = Bind("Level floor area", $"Level {i + 1}", "Shuffle: Size", $"Level {i + 1} size (0 = default)", 0, LargestArea, 0, SnapArea,
-                "Target floor area in square metres, 2000 to 6500. 0 keeps the size of whichever map appears at this level.");
             enemies[i] = Bind("Enemies", $"Level {i + 1} percent", "Shuffle: Enemies", $"Level {i + 1} enemies (%)", 0, 400, 200, Snap,
                 "Regular enemies in percent. 100 is the game's own number.");
         }
+        BindNpcs();
         BindToggles();
         Config.Save();
         ConfigPage.PortPagesRequested += AddSettings;
@@ -57,22 +59,27 @@ public sealed partial class FacilityShuffle
         new StageControl { page = page, label = label, min = min, max = max, initial = initial, snap = snap,
             setting = Config.Bind(section, key, initial, new ConfigDescription(help, new AcceptableValueRange<int>(min, max))) };
 
-    const int SmallestArea = 2000, LargestArea = 6500, AreaStep = 500;
     static int Snap(float value) => (int)Math.Round(value / Step) * Step;
-    static int SnapArea(float value) => value < SmallestArea / 2 ? 0 :
-        Math.Max(SmallestArea, (int)Math.Round(value / AreaStep, MidpointRounding.AwayFromZero) * AreaStep);
 
-    internal static int TargetArea(int stage) =>
-        stage >= 0 && stage < Stages && sizes[stage] != null ? SnapArea(sizes[stage].setting.Value) : 0;
+    // A level is as large as the map the game normally puts there. The Bridge
+    // is always last and always the same size.
+    internal static int TargetArea(int stage)
+    {
+        if (stage < 0 || stage >= sizes.Length || sizes[stage] == null) return 0;
+        int normal = measured[layouts[stage]].First(p => p.scale == 100).area;
+        return (int)Math.Round(normal * (1 + Snap(sizes[stage].setting.Value) / 100f));
+    }
 
     // Average walkable floor area measured in the game at each scale. Steps
     // are uneven because one more warehouse or Stilts platform is a big jump.
+    // Smaller scales than these change nothing, and a larger Reach or Stilts
+    // can cut off the way out.
     static readonly Dictionary<Type, (int scale, int area)[]> measured = new Dictionary<Type, (int, int)[]>
     {
         [typeof(LevelLayoutCreatorSimpleBranch)] = new[] { (50, 2020), (100, 2240), (110, 2900), (150, 3900), (200, 5650) },
-        [typeof(LevelLayoutCreatorLoop)] = new[] { (50, 2900), (100, 2950), (150, 4130), (200, 4980) },
-        [typeof(LevelLayoutCreatorLinear2Layer)] = new[] { (50, 2680), (100, 4150), (120, 4300), (130, 5300), (200, 6700) },
-        [typeof(LevelLayoutCreatorHabs)] = new[] { (50, 3750), (100, 3830), (150, 4450), (200, 4950) },
+        [typeof(LevelLayoutCreatorLoop)] = new[] { (50, 2900), (100, 2950), (150, 4130), (200, 4980), (300, 6150) },
+        [typeof(LevelLayoutCreatorLinear2Layer)] = new[] { (50, 2680), (100, 4150), (120, 4300), (130, 5300), (200, 6700), (300, 9200) },
+        [typeof(LevelLayoutCreatorHabs)] = new[] { (50, 3750), (100, 3830), (150, 4450), (200, 4950), (300, 6300) },
         [typeof(LevelLayoutCreatorStilts)] = new[] { (50, 3920), (100, 4380), (140, 4600), (150, 6300), (200, 6390) }
     };
 
@@ -93,6 +100,7 @@ public sealed partial class FacilityShuffle
         AddTogglePage(page);
         AddPage(page, sizes);
         AddPage(page, enemies);
+        AddPage(page, npcs);
     }
 
     void AddPage(ConfigPage page, StageControl[] controls)
@@ -152,7 +160,7 @@ public sealed partial class FacilityShuffle
         int shared = StageSize.Shared?.Invoke() ?? 0;
         int area = TargetArea(stage);
         int percent = shared > 0 ? shared : ScaleFor(layout, area);
-        if (percent < 50 || percent > 200) throw new InvalidOperationException("Invalid level size " + percent);
+        if (percent < 50 || percent > 300) throw new InvalidOperationException("Invalid level size " + percent);
         log.LogInfo($"Level {stage + 1} size: {percent}%{(shared > 0 ? " from the co-op host" : area > 0 ? $" for {area} m2" : "")}.");
         if (percent == 100) return;
         float size = percent / 100f;

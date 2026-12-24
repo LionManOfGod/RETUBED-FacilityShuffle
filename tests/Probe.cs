@@ -49,6 +49,7 @@ public sealed class Probe : BaseUnityPlugin
             if (!hub && next == 0) return;
             if (at == 0) at = now + 6;
             if (now < at) return;
+            if (next == 0 && Environment.GetEnvironmentVariable("SHUFFLE_DUMP") == "1") Dump();
             if (next == cases.Length) { Logger.LogInfo("PROBE done"); Application.Quit(0); enabled = false; return; }
             if (next == 0 && Environment.GetEnvironmentVariable("SHUFFLE_PAGE") == "1" && !CheckPage(now)) return;
             Load(cases[next].Split(',').Select(int.Parse).ToArray());
@@ -131,12 +132,14 @@ public sealed class Probe : BaseUnityPlugin
     void Load(int[] v)
     {
         // Up to 400 is the internal scale used for calibration. Anything larger
-        // (or zero) is a floor area, set the way the slider sets it.
+        // is 1000 plus the slider's own percentage.
         var shared = BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance.GetType().Assembly
             .GetType("StageSize").GetField("Shared", BindingFlags.Static | BindingFlags.NonPublic);
-        bool scale = v[2] > 0 && v[2] <= 400;
+        bool scale = v[2] <= 400;
         shared.SetValue(null, scale ? (Func<int>)(() => v[2]) : null);
-        if (!scale) settings[new ConfigDefinition("Level floor area", $"Level {v[1] + 1}")].BoxedValue = v[2];
+        if (!scale && v[1] < 5) settings[new ConfigDefinition("Level size", $"Level {v[1] + 1} percent")].BoxedValue = v[2] - 1000;
+        string npc = Environment.GetEnvironmentVariable("SHUFFLE_NPCS");
+        if (npc != null) foreach (var pair in npc.Split(',')) settings[new ConfigDefinition("NPC spawn chance", pair.Split('=')[0])].BoxedValue = int.Parse(pair.Split('=')[1]);
         settings[new ConfigDefinition("Enemies", $"Level {v[1] + 1} percent")].BoxedValue = v[3];
         off = v.Length > 4 ? v[4] : 0;
         for (int i = 0; i < options.Length; ++i) settings[new ConfigDefinition("Options", options[i])].BoxedValue = (off & 1 << i) == 0;
@@ -201,16 +204,48 @@ public sealed class Probe : BaseUnityPlugin
             (Sosig)AccessTools.Field(typeof(FacilitySosig), "activeSosig").GetValue(f)).Where(s => s));
         string rest = string.Join(", ", Singleton<AIManager>.I.sosigs.Where(s => s && s.team != AIManager.Team.Friendly)
             .GroupBy(s => $"{(tracked.Contains(s) ? "level" : "placed")}/{s.team}/{s.profile.name}").Select(g => $"{g.Count()} {g.Key}"));
-        if (cases[next].EndsWith(",0")) Logger.LogInfo("PROBE left: " + rest);
+        if ((cases[next].EndsWith(",0") || Environment.GetEnvironmentVariable("SHUFFLE_NPCS") != null)) Logger.LogInfo("PROBE left: " + rest);
         if (Environment.GetEnvironmentVariable("SHUFFLE_ROOMS") == "1") Logger.LogInfo("PROBE rooms: " + string.Join(", ", rooms.GroupBy(r => r.profile.name).OrderBy(g => g.Key).Select(g => g.Count() + " " + g.Key.Replace("Room_Bunker_", ""))));
         var box = new Bounds(rooms[0].instance.transform.position, Vector3.zero);
         int missing = 0;
         foreach (var room in rooms) if (room.instance) box.Encapsulate(room.instance.transform.position); else missing++;
         CheckOptions(rooms);
+        Logger.LogInfo($"PROBE mines={UnityEngine.Object.FindObjectsByType<PulseMine>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length} points={string.Join(",", VendOPoint.All.Select(v => v.transform.root.name + "/" + (v.GetComponentInParent<RoomInstance>() ? v.GetComponentInParent<RoomInstance>().name : v.name) + (v.Occupied ? "*" : "")))} sockets={string.Join(",", UnityEngine.Object.FindObjectsByType<Vendo>(FindObjectsSortMode.None).Select(v => ((CHIPSocket[])AccessTools.Field(typeof(Vendo), "_chipSockets").GetValue(v)).Length + ":" + v.AttachedCHIPs.Count(c => c)))}");
         int hostile = Singleton<AIManager>.I.sosigs.Count(s => s && s.team != AIManager.Team.Friendly);
         int drones = UnityEngine.Object.FindObjectsByType<Weenie>(FindObjectsSortMode.None).Count(w => w.team != AIManager.Team.Friendly);
         Logger.LogInfo($"PROBE {cases[next]} map={Facility.Run.GetCurrentLevel().GetLevel().displayName.Replace(" ", "")} rooms={rooms.Count} missing={missing} " +
             $"span={box.size.x:0}x{box.size.z:0} hostile={hostile} drones={drones} reached={reached}/{rooms.Count} exits={exits} floor={cells:0}m2 walk={walk:0}m cut={cut} errors={errors} load={now - started:0.0}s");
+    }
+
+    void Dump()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        foreach (var map in ContentLoadManager.GetAssetsOfType<FacilityLevel>())
+        {
+            if (!map || map.layout == null) continue;
+            var seen = new System.Collections.Generic.SortedDictionary<string, int>();
+            foreach (var field in map.layout.GetType().GetFields(flags))
+            {
+                var value = field.GetValue(map.layout);
+                var group = value as LevelLayoutUtils.EnemyEncounterGroup ?? (value is LevelLayoutUtils.HallEnemies hall ? hall.enemies : null);
+                if (group?.choices == null) continue;
+                foreach (var choice in group.choices)
+                {
+                    var encounter = choice.encounter.GetAsset();
+                    if (!encounter) continue;
+                    foreach (var row in encounter.enemies)
+                        foreach (var enemy in row.randomChoice ? row.choices.Select(x => (EnemyEncounter.Enemy)x.GetType().GetFields(flags).First(f => f.FieldType == typeof(EnemyEncounter.Enemy)).GetValue(x)) : new[] { row.enemy })
+                        {
+                            var profile = enemy.type.ToString().Contains("eenie") ? null : enemy.sosig.GetAsset();
+                            object Of(string f) => AccessTools.Field(typeof(Footlong.Content.SosigProfile), f).GetValue(profile);
+                            string name = (profile ? $"{profile.name}|{Of("displayName")}|{Of("_role")}|{Of("_family")}|civ={Of("isCivilian")}" : "weenie " + enemy.weenie.source + "/" + enemy.weenie.filterClass + "/" + enemy.weenie.filterTier + "/" + (enemy.weenie.item.IsEmpty ? "" : enemy.weenie.item.RefId)) + "|" + enemy.team + (enemy.neutral ? "|neutral" : "");
+                            seen.TryGetValue(name, out int n); seen[name] = n + 1;
+                        }
+                }
+                Logger.LogInfo($"DUMP {map.name} {field.Name} chance={group.spawnChance} encounters={string.Join(",", group.choices.Select(c => (c.encounter.GetAsset() ? c.encounter.GetAsset().name : "?") + "x" + c.weight))}");
+            }
+            Logger.LogInfo($"DUMP {map.name} ({map.displayName}) {map.layout.GetType().Name}: {string.Join("; ", seen.Select(p => p.Value + "x " + p.Key))}");
+        }
     }
 
     static float Area(NavMeshTriangulation mesh)
@@ -279,7 +314,7 @@ public sealed class Probe : BaseUnityPlugin
         }
         if (!page.PortInitialized && now < pageLimit) return false;
         string[] keys = page.PortTabs.Keys.Where(k => k.StartsWith("local.retubed.facilityshuffle")).ToArray();
-        if (keys.Length != 3) throw new InvalidOperationException("Expected three settings pages, found " + keys.Length);
+        if (keys.Length != 4) throw new InvalidOperationException("Expected four settings pages, found " + keys.Length);
         if (pageStep == 1)
         {
             foreach (var key in keys)
@@ -295,7 +330,7 @@ public sealed class Probe : BaseUnityPlugin
                     page.PortTabs[key].onClick.Invoke();
                     continue;
                 }
-                rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = key.Contains("Size") ? 3133 : 133;
+                rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = key.Contains("Size") ? 43 : key.Contains("NPCs") ? 53 : 133;
             }
             pageStep = 2;
             return false;
@@ -308,10 +343,10 @@ public sealed class Probe : BaseUnityPlugin
         Logger.LogInfo($"PROBE fit tab={page.PortCurrentTab} scroll={(scroll ? scroll.vertical : false)} view={view.rect.height:0} content={((RectTransform)page.PortInputContainer).rect.height:0} rows on each page={string.Join(",", heights)} tabs={page.PortTabs.Count} tabscroll={(tabs ? tabs.vertical : false)}");
         Snapshot();
         Expect(options.All(o => saved.Contains(o + " = false")), "switches not saved");
-        bool stored = saved.Contains("Level 1 = 3000") && saved.Contains("Level 1 percent = 130");
+        bool stored = saved.Contains("Level 1 percent = 40") && saved.Contains("Level 1 percent = 130") && saved.Contains("SoSec guards = 50");
         foreach (var key in keys)
             page.PortTabRows(key).Select(r => r.GetComponentInChildren<UnityEngine.UI.Button>(true)).Last(b => b && b.GetComponentInChildren<TMPro.TMP_Text>(true)?.text == "Reset to defaults").onClick.Invoke();
-        int size = (int)settings[new ConfigDefinition("Level floor area", "Level 1")].BoxedValue;
+        int size = (int)settings[new ConfigDefinition("Level size", "Level 1 percent")].BoxedValue;
         int enemies = (int)settings[new ConfigDefinition("Enemies", "Level 1 percent")].BoxedValue;
         if (!stored || size != 0 || enemies != 200) throw new InvalidOperationException($"Settings page failed: saved={stored} size={size} enemies={enemies}");
         Expect(options.All(o => (bool)settings[new ConfigDefinition("Options", o)].BoxedValue), "switches not reset");

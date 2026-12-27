@@ -16,7 +16,8 @@ you go, so each campaign plays differently.
 - **Loot tiers** — Guns, magazines and ammo are sorted into five tiers. Each
   stage keeps the game's own loot list, but its guns roll a little better:
   mostly the stage's own tier, often the next one. The last stage before the
-  Bridge has a quarter more loot. Gun drops come with ammunition that fits.
+  Bridge has a quarter more loot. Gun drops come with ammunition that fits,
+  and one loose magazine in three fits a gun of that level.
 - **Gun rooms** — The mod tries to give every facility a gun room with one
   gun from the current stage and matching supplies.
 - **Enemy multiplier** — Regular rooms and patrols have as many hostiles as in

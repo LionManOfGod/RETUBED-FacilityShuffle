@@ -1,5 +1,10 @@
 # Changes
 
+## 1.18.1
+
+- Magazines are closer to the original game. Loose magazines and rounds are the ones the game picks for that level, and one time in three they fit a gun that lies in it. Before, any magazine of the level's tier could come, whether a gun for it was there or not.
+- Guns come with as many magazines as in the original game, and each is about 20 percentage points fuller. Before, it was always one, and emptier.
+
 ## 1.18.0
 
 - Loot is closer to the original game. Every level keeps the game's own loot list, and its guns roll a bit better. Chances of gear tiers 1 to 5: level 1 40/45/15/0/0, level 2 5/45/40/10/0, level 3 0/10/50/35/5, level 4 0/0/20/55/25 and level 5 0/0/0/40/60. Before, every gun was exactly the level's tier.

@@ -16,7 +16,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.18.0")]
+[BepInPlugin(Id, "Facility Shuffle", "1.18.1")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -344,7 +344,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
     static bool RollEquipment(LootPatternDef __instance, LootGenerationContext __0)
     {
         if (equipment == null || !equipment.Matches(__instance, __0, out bool ammo)) return true;
-        try { equipment.Generate(__0, ammo); }
+        try { return !equipment.Generate(__instance, __0, ammo); }
         catch (Exception ex) { log.LogError(ex); }
         return false;
     }

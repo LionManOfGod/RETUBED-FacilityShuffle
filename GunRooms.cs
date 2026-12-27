@@ -119,6 +119,7 @@ internal sealed partial class TierLoot
             if (!LootSpawning.SpawnLootItem(new LootItem(chosen), center - rotation * bounds.center, rotation))
                 return null;
         }
+        placed.Add(chosen);
         share -= Cost(chosen);
         var gun = chosen.GetProperty<ItemFirearmDef>();
         var types = gun.RoundTypes;

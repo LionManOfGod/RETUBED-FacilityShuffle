@@ -16,7 +16,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.18.1")]
+[BepInPlugin(Id, "Facility Shuffle", "1.18.2")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -143,7 +143,6 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
     // The coin exit points at stage index 2 even when the second map was skipped.
     static int LootTier(int stage) => System.Math.Min(stage + 1, lootTables.Length);
     // The last level before the Bridge has a quarter more.
-    static float LootAmount(int stage) => stage >= lootTables.Length - 1 ? 1.25f : 1;
 
     static FieldInfo StartPool(LevelLayoutCreator layout)
     {
@@ -375,8 +374,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
                     log.LogWarning($"Missing {key}, keeping original loot.");
                     return;
                 }
-                float amount = LootAmount(run.currentStage.stage);
-                __2 = new LootBudget { RemainingBudget = (int)(table.TotalBudget * amount), BaseBudgetValue = (int)(table.BaseBudgetValue * amount) };
+                __2 = new LootBudget { RemainingBudget = table.TotalBudget, BaseBudgetValue = table.BaseBudgetValue };
                 __1 = table;
                 equipment = new TierLoot(table, tier) { roomTable = table, roomBudget = __2, roomSeed = run.seed };
                 log.LogInfo($"Loot tier {tier}: {key}, {equipment}");

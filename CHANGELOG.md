@@ -1,5 +1,9 @@
 # Changes
 
+## 1.18.2
+
+- Level 5 no longer has a quarter more loot. Its better gun chances stay.
+
 ## 1.18.1
 
 - Magazines are closer to the original game. Loose magazines and rounds are the ones the game picks for that level, and one time in three they fit a gun that lies in it. Before, any magazine of the level's tier could come, whether a gun for it was there or not.

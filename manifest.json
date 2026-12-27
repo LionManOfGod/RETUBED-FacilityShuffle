@@ -1,6 +1,6 @@
 {
   "name": "Facility_Shuffle",
-  "version_number": "1.18.2",
+  "version_number": "1.18.3",
   "website_url": "https://github.com/LionManOfGod/RETUBED-FacilityShuffle",
   "description": "Shuffles the Bunker facilities, with tiered loot, gun rooms and an enemy multiplier.",
   "dependencies": [],

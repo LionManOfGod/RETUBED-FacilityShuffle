@@ -30,7 +30,7 @@ you go, so each campaign plays differently.
 - **Level size** — Each level is about as large as that level normally is,
   whichever map appears. You can make it smaller or larger.
 
-The shuffled route and tiered loot apply to six-stage Campaign and Free Play
+The shuffled route and better loot chances apply to six-stage Campaign and Free Play
 runs. Extra enemies, gun rooms and VendO changes also apply to supported
 single-facility runs in those modes.
 
@@ -47,7 +47,7 @@ The first switch, **Facility Shuffle**, turns the whole mod off and gives the ga
 |---|---|
 | Shuffle map order | Facilities appear in the game's own order. |
 | Difficulty follows progress | Each map keeps its own enemies, so a late map can come first at full strength. |
-| Tiered loot | Each map uses the loot the game gives it. |
+| Better loot chances | Each map uses the loot the game gives it. |
 | Gun rooms | No gun rooms are added, and the game's own ones have normal loot. |
 | Only new blueprints | Machines can offer blueprints you already have, and the Habs machine stays as the game made it. |
 | Keep taking blueprints | A machine locks after you take one chip, as in the original game. |

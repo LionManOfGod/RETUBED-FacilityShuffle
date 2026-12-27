@@ -65,8 +65,9 @@ public sealed partial class FacilityShuffle
                 "Off keeps the game's own facility order. Applies to the next run you start."),
             Add(Toggles.Difficulty, "Difficulty follows progress", "Difficulty follows progress",
                 "In a shuffled run, off lets each map keep its own enemies, so a late map can appear first at full strength."),
-            Add(Toggles.Loot, "Tiered loot", "Tiered loot",
-                "Off uses the loot the game gives each map."),
+            // Saved under its first name, so nobody's choice is lost.
+            Add(Toggles.Loot, "Tiered loot", "Better loot chances",
+                "Called Better loot chances in the game. Off uses the loot the game gives each map."),
             Add(Toggles.GunRooms, "Gun rooms", "Gun rooms",
                 "Off stops adding gun rooms and leaves the game's own ones with normal loot."),
             Add(Toggles.Blueprints, "Only new blueprints", "Only new blueprints",

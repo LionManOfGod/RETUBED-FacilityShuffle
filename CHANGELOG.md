@@ -1,5 +1,9 @@
 # Changes
 
+## 1.18.3
+
+- The **Tiered loot** setting is now called **Better loot chances**. It does the same, and your choice stays.
+
 ## 1.18.2
 
 - Level 5 no longer has a quarter more loot. Its better gun chances stay.

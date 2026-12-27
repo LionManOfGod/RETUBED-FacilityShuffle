@@ -32,7 +32,7 @@ public sealed partial class FacilityShuffle
     static readonly Dictionary<int, float> chances = new Dictionary<int, float>();
     static int Copies(int kind, ref float carry)
     {
-        int chance = kind < 0 ? 100 : Snap(npcs[kind].setting.Value);
+        int chance = kind < 0 || !On ? 100 : Snap(npcs[kind].setting.Value);
         if (chance == 100) return Copies(ref carry);
         if (!chances.TryGetValue(kind, out float start)) start = UnityEngine.Random.value;
         float sum = start + enemyPercent * chance / 10000f;

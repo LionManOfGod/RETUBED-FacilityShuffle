@@ -1,5 +1,11 @@
 # Changes
 
+## 1.17.0
+
+- New **Facility Shuffle** switch at the top of the Shuffle: Options page. Off gives the game's own facilities. It is on by default.
+- While it is off, the pages for size, enemies and NPCs are hidden. They are back the next time you open the options after turning it on.
+
+
 ## 1.16.0
 
 - Level sizes are percentages again, from -80 to 200, and now compare with the level instead of the map. At the default, 0, a big map on level 1 is built about as large as the first level normally is. Size settings from 1.15.0 start again at 0.

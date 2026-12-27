@@ -41,6 +41,7 @@ button. Changes apply to the next level you load, except the map order, which
 applies to the next run you start.
 
 **Shuffle: Options** turns each feature on or off. Everything is on by default.
+The first switch, **Facility Shuffle**, turns the whole mod off and gives the game's own facilities.
 
 | Option | When it is off |
 |---|---|

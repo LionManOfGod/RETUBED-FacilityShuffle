@@ -65,7 +65,7 @@ public sealed partial class FacilityShuffle
     // is always last and always the same size.
     internal static int TargetArea(int stage)
     {
-        if (stage < 0 || stage >= sizes.Length || sizes[stage] == null) return 0;
+        if (!On || stage < 0 || stage >= sizes.Length || sizes[stage] == null) return 0;
         int normal = measured[layouts[stage]].First(p => p.scale == 100).area;
         return (int)Math.Round(normal * (1 + Snap(sizes[stage].setting.Value) / 100f));
     }
@@ -98,6 +98,8 @@ public sealed partial class FacilityShuffle
     void AddSettings(ConfigPage page)
     {
         AddTogglePage(page);
+        // The rest comes back with the page after the mod is on again.
+        if (!On) return;
         AddPage(page, sizes);
         AddPage(page, enemies);
         AddPage(page, npcs);

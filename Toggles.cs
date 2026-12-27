@@ -47,13 +47,20 @@ public sealed partial class FacilityShuffle
     static int off;
     static bool Off(int bit) => (off & bit) != 0;
 
-    internal static int LocalToggles() => toggles.Where(t => !t.setting.Value).Sum(t => t.bit);
+    // The whole mod. Off is the game as it comes, so the alarm stays, which is the game's own.
+    const int Everything = Toggles.Route | Toggles.Difficulty | Toggles.Loot | Toggles.GunRooms | Toggles.Blueprints | Toggles.KeepTaking;
+    static ConfigEntry<bool> power;
+    static bool On => power == null || power.Value;
+
+    internal static int LocalToggles() => On ? toggles.Where(t => !t.setting.Value).Sum(t => t.bit) : Everything;
 
     void BindToggles()
     {
         ToggleControl Add(int bit, string key, string label, string help) =>
             new ToggleControl { bit = bit, label = label, setting = Config.Bind("Options", key, true, help) };
+        power = Config.Bind("Options", "On", true, "Off gives the game's own facilities, whatever the other settings say. Applies to the next level, and the map order to the next run.");
         toggles = new[] {
+            new ToggleControl { label = "Facility Shuffle", setting = power },
             Add(Toggles.Route, "Shuffle map order", "Shuffle map order",
                 "Off keeps the game's own facility order. Applies to the next run you start."),
             Add(Toggles.Difficulty, "Difficulty follows progress", "Difficulty follows progress",

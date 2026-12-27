@@ -16,7 +16,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.16.0")]
+[BepInPlugin(Id, "Facility Shuffle", "1.17.0")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -429,7 +429,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             waiting = true;
             bool eligible = Eligible(run);
             int stage = LevelNumber(run, run.currentStage);
-            enemyPercent = Snap(enemies[stage].setting.Value);
+            enemyPercent = On ? Snap(enemies[stage].setting.Value) : 100;
             log.LogInfo($"Level {stage + 1}: {current.displayName}, enemies {enemyPercent}%.");
             ApplySize(current.layout, stage);
             if (!eligible) return;

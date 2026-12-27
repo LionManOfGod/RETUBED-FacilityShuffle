@@ -2,7 +2,7 @@
 param(
     # Each case is "seed,stage (0-5),size,enemies". A fifth number turns options
     # off: 1 map order, 2 difficulty, 4 loot, 8 gun rooms, 16 new blueprints,
-    # 32 keep taking, 64 alarm. Add them together.
+    # 32 keep taking. Add them together.
     [string[]]$Cases = $(foreach ($set in '101,50,0','202,100,200','303,200,400') { $v = $set -split ','; 0..5 | ForEach-Object { "$($v[0]),$_,$($v[1]),$($v[2])" } }),
     [string]$SourceSlot,
     [string[]]$Also = @(),

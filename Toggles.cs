@@ -12,7 +12,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 // Each bit turns one feature off, so zero is the mod's normal behaviour.
 internal static class Toggles
 {
-    internal const int Route = 1, Difficulty = 2, Loot = 4, GunRooms = 8, Blueprints = 16, KeepTaking = 32, Alarm = 64;
+    internal const int Route = 1, Difficulty = 2, Loot = 4, GunRooms = 8, Blueprints = 16, KeepTaking = 32;
 
     // RETUBED Co-op supplies the host's choices, because every PC builds the
     // level itself. A negative value means to use the local settings.
@@ -47,7 +47,7 @@ public sealed partial class FacilityShuffle
     static int off;
     static bool Off(int bit) => (off & bit) != 0;
 
-    // The whole mod. Off is the game as it comes, so the alarm stays, which is the game's own.
+    // The whole mod. Off is the game as it comes.
     const int Everything = Toggles.Route | Toggles.Difficulty | Toggles.Loot | Toggles.GunRooms | Toggles.Blueprints | Toggles.KeepTaking;
     static ConfigEntry<bool> power;
     static bool On => power == null || power.Value;
@@ -72,9 +72,7 @@ public sealed partial class FacilityShuffle
             Add(Toggles.Blueprints, "Only new blueprints", "Only new blueprints",
                 "Off lets field machines offer blueprints you already have, as in the original game."),
             Add(Toggles.KeepTaking, "Keep taking blueprints", "Keep taking blueprints",
-                "Off locks a field machine after you take one chip, as in the original game."),
-            Add(Toggles.Alarm, "Blueprint alarm", "Blueprint alarm",
-                "Off lets you take chips from field machines without setting off the alarm.")
+                "Off locks a field machine after you take one chip, as in the original game.")
         };
     }
 
@@ -94,10 +92,13 @@ public sealed partial class FacilityShuffle
                 saveAt = Time.unscaledTime + .5f;
             });
         }
+        AddSlider(page, key, multiplier);
         var reset = page.PortAddRow(key, page.PortSettingButtonPrefab);
         reset.GetComponentInChildren<TMP_Text>(true).text = "Reset to defaults";
         reset.onClick.AddListener(() => {
             foreach (var control in toggles) { control.setting.Value = true; Show(control); }
+            multiplier.setting.Value = multiplier.initial;
+            Show(multiplier);
             saveAt = Time.unscaledTime + .5f;
         });
         log.LogInfo($"{name} settings page added.");
@@ -108,18 +109,5 @@ public sealed partial class FacilityShuffle
         if (control.row) control.row.SetValues(control.label, "Off", "On", () => control.setting.Value ? 1 : 0);
     }
 
-    static readonly FieldInfo chipSockets = AccessTools.Field(typeof(Vendo), "_chipSockets"),
-        socketsLocked = AccessTools.Field(typeof(Vendo), "_chipSocketLocked"),
-        lockEffect = AccessTools.Field(typeof(Vendo), "_chipSocketLockVFX"),
-        lockSound = AccessTools.Field(typeof(Vendo), "_chipSocketLockSound");
-
-    // The game's own lock, without the alarm that normally comes with it.
-    static void LockMachine(Vendo machine)
-    {
-        foreach (var socket in (CHIPSocket[])chipSockets.GetValue(machine)) socket.SocketLocked = true;
-        if ((bool)socketsLocked.GetValue(machine)) return;
-        socketsLocked.SetValue(machine, true);
-        if (lockEffect.GetValue(machine) is ParticleSystem effect && effect) effect.Play(true);
-        Singleton<Audio>.I.PlaySound((FMODUnity.EventReference)lockSound.GetValue(machine), machine.transform);
-    }
+    static readonly FieldInfo chipSockets = AccessTools.Field(typeof(Vendo), "_chipSockets");
 }

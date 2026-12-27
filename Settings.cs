@@ -34,7 +34,8 @@ public sealed partial class FacilityShuffle
         internal ConfigEntry<int> setting;
         internal Slider row;
     }
-    static readonly StageControl[] sizes = new StageControl[Stages - 1], enemies = new StageControl[Stages];
+    static readonly StageControl[] sizes = new StageControl[Stages - 1];
+    static StageControl multiplier;
     static bool syncing;
     float saveAt;
 
@@ -44,12 +45,8 @@ public sealed partial class FacilityShuffle
         for (int i = 0; i < sizes.Length; ++i)
             sizes[i] = Bind("Level size", $"Level {i + 1} percent", "Shuffle: Size", $"Level {i + 1} size (0 = normal, %)", -80, 200, 0, Snap,
                 "How much smaller or larger than this level normally is, whichever map appears. 0 is the size of the map the game puts here.");
-        for (int i = 0; i < Stages; ++i)
-        {
-            enemies[i] = Bind("Enemies", $"Level {i + 1} percent", "Shuffle: Enemies", $"Level {i + 1} enemies (%)", 0, 400, 200, Snap,
-                "Regular enemies in percent. 100 is the game's own number.");
-        }
-        BindNpcs();
+        multiplier = Bind("Enemies", "Multiplier percent", "Shuffle: Options", "Enemy multiplier (100 = normal, %)", 0, 400, 200, Snap,
+            "Regular enemies in every level, in percent. 100 is the game's own number, 200 is twice as many.");
         BindToggles();
         Config.Save();
         ConfigPage.PortPagesRequested += AddSettings;
@@ -101,8 +98,6 @@ public sealed partial class FacilityShuffle
         // The rest comes back with the page after the mod is on again.
         if (!On) return;
         AddPage(page, sizes);
-        AddPage(page, enemies);
-        AddPage(page, npcs);
     }
 
     void AddPage(ConfigPage page, StageControl[] controls)
@@ -110,23 +105,7 @@ public sealed partial class FacilityShuffle
         string key = Id + "." + controls[0].page;
         if (page.PortTabs.ContainsKey(key)) return;
         page.PortAddPage(key, controls[0].page);
-        foreach (var control in controls)
-        {
-            var row = page.PortAddRow(key, page.PortFreeSliderPrefab);
-            var slider = row.GetComponentInChildren<Slider>(true);
-            slider.wholeNumbers = true;
-            row.RoundToInt = true;
-            row.SetOptions(control.label, control.min, control.max, () => control.snap(control.setting.Value));
-            slider.SetValueWithoutNotify(slider.value == control.min ? control.max : control.min);
-            slider.value = control.snap(control.setting.Value);
-            control.row = slider;
-            row.OnChange.AddListener(v => {
-                if (syncing) return;
-                control.setting.Value = control.snap(v);
-                Show(control);
-                saveAt = Time.unscaledTime + .5f;
-            });
-        }
+        foreach (var control in controls) AddSlider(page, key, control);
         var reset = page.PortAddRow(key, page.PortSettingButtonPrefab);
         reset.GetComponentInChildren<TMP_Text>(true).text = "Reset to defaults";
         reset.onClick.AddListener(() => {
@@ -134,6 +113,24 @@ public sealed partial class FacilityShuffle
             saveAt = Time.unscaledTime + .5f;
         });
         log.LogInfo($"{controls[0].page} settings page added.");
+    }
+
+    void AddSlider(ConfigPage page, string key, StageControl control)
+    {
+        var row = page.PortAddRow(key, page.PortFreeSliderPrefab);
+        var slider = row.GetComponentInChildren<Slider>(true);
+        slider.wholeNumbers = true;
+        row.RoundToInt = true;
+        row.SetOptions(control.label, control.min, control.max, () => control.snap(control.setting.Value));
+        slider.SetValueWithoutNotify(slider.value == control.min ? control.max : control.min);
+        slider.value = control.snap(control.setting.Value);
+        control.row = slider;
+        row.OnChange.AddListener(v => {
+            if (syncing) return;
+            control.setting.Value = control.snap(v);
+            Show(control);
+            saveAt = Time.unscaledTime + .5f;
+        });
     }
 
     static void Show(StageControl control)

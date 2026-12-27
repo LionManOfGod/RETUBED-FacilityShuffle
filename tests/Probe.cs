@@ -76,7 +76,7 @@ public sealed class Probe : BaseUnityPlugin
     float settle, started;
     int off;
     static readonly string[] options = { "Shuffle map order", "Difficulty follows progress", "Tiered loot", "Gun rooms",
-        "Only new blueprints", "Keep taking blueprints", "Blueprint alarm" };
+        "Only new blueprints", "Keep taking blueprints" };
 
     static object Mod(string field) => AccessTools.Field(BepInEx.Bootstrap.Chainloader.PluginInfos["local.retubed.facilityshuffle"].Instance.GetType(), field).GetValue(null);
 
@@ -121,7 +121,7 @@ public sealed class Probe : BaseUnityPlugin
             if (SecuritySystem.AlertActive) security.CancelAlert();
             bool locked = sockets.All(s => s.SocketLocked), open = sockets.All(s => !s.SocketLocked);
             Expect((off & 32) != 0 ? locked : open, "machine lock");
-            Expect(rang[0] == ((off & 64) == 0), "alarm on first chip");
+            Expect(rang[0], "alarm on first chip");
             if ((off & 32) == 0) Expect(!rang[1], "second alarm");
             taken = (locked ? "locked" : "open") + (rang[0] ? "+alarm" : "+silent");
         }
@@ -138,9 +138,7 @@ public sealed class Probe : BaseUnityPlugin
         bool scale = v[2] <= 400;
         shared.SetValue(null, scale ? (Func<int>)(() => v[2]) : null);
         if (!scale && v[1] < 5) settings[new ConfigDefinition("Level size", $"Level {v[1] + 1} percent")].BoxedValue = v[2] - 1000;
-        string npc = Environment.GetEnvironmentVariable("SHUFFLE_NPCS");
-        if (npc != null) foreach (var pair in npc.Split(',')) settings[new ConfigDefinition("NPC spawn chance", pair.Split('=')[0])].BoxedValue = int.Parse(pair.Split('=')[1]);
-        settings[new ConfigDefinition("Enemies", $"Level {v[1] + 1} percent")].BoxedValue = v[3];
+        settings[new ConfigDefinition("Enemies", "Multiplier percent")].BoxedValue = v[3];
         off = v.Length > 4 ? v[4] : 0;
         for (int i = 0; i < options.Length; ++i) settings[new ConfigDefinition("Options", options[i])].BoxedValue = (off & 1 << i) == 0;
         const string p = "extref://footlong.base/";
@@ -204,7 +202,7 @@ public sealed class Probe : BaseUnityPlugin
             (Sosig)AccessTools.Field(typeof(FacilitySosig), "activeSosig").GetValue(f)).Where(s => s));
         string rest = string.Join(", ", Singleton<AIManager>.I.sosigs.Where(s => s && s.team != AIManager.Team.Friendly)
             .GroupBy(s => $"{(tracked.Contains(s) ? "level" : "placed")}/{s.team}/{s.profile.name}").Select(g => $"{g.Count()} {g.Key}"));
-        if ((cases[next].EndsWith(",0") || Environment.GetEnvironmentVariable("SHUFFLE_NPCS") != null)) Logger.LogInfo("PROBE left: " + rest);
+        if (cases[next].EndsWith(",0")) Logger.LogInfo("PROBE left: " + rest);
         if (Environment.GetEnvironmentVariable("SHUFFLE_ROOMS") == "1") Logger.LogInfo("PROBE rooms: " + string.Join(", ", rooms.GroupBy(r => r.profile.name).OrderBy(g => g.Key).Select(g => g.Count() + " " + g.Key.Replace("Room_Bunker_", ""))));
         var box = new Bounds(rooms[0].instance.transform.position, Vector3.zero);
         int missing = 0;
@@ -327,10 +325,11 @@ public sealed class Probe : BaseUnityPlugin
                 {
                     Expect(switches.Length == 7 && switches.All(t => t.IsOn), "switch rows");
                     foreach (var t in switches) t.ToggleOff();
+                    rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = 133;
                     page.PortTabs[key].onClick.Invoke();
                     continue;
                 }
-                rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = key.Contains("Size") ? 43 : key.Contains("NPCs") ? 53 : 133;
+                rows.Select(r => r.GetComponentInChildren<UnityEngine.UI.Slider>(true)).First(s => s).value = 43;
             }
             pageStep = 2;
             return false;
@@ -343,12 +342,11 @@ public sealed class Probe : BaseUnityPlugin
         Logger.LogInfo($"PROBE fit tab={page.PortCurrentTab} scroll={(scroll ? scroll.vertical : false)} view={view.rect.height:0} content={((RectTransform)page.PortInputContainer).rect.height:0} rows on each page={string.Join(",", heights)} tabs={page.PortTabs.Count} tabscroll={(tabs ? tabs.vertical : false)}");
         Snapshot();
         Expect(options.All(o => saved.Contains(o + " = false")), "switches not saved");
-        bool stored = saved.Contains("Level 1 percent = 40") && saved.Contains("Level 1 percent = 130") && saved.Contains("SoSec guards = 50");
+        bool stored = saved.Contains("Level 1 percent = 40") && saved.Contains("Multiplier percent = 130");
         foreach (var key in keys)
             page.PortTabRows(key).Select(r => r.GetComponentInChildren<UnityEngine.UI.Button>(true)).Last(b => b && b.GetComponentInChildren<TMPro.TMP_Text>(true)?.text == "Reset to defaults").onClick.Invoke();
         int size = (int)settings[new ConfigDefinition("Level size", "Level 1 percent")].BoxedValue;
-        int enemies = (int)settings[new ConfigDefinition("Enemies", "Level 1 percent")].BoxedValue;
-        if (!stored || size != 0 || enemies != 200) throw new InvalidOperationException($"Settings page failed: saved={stored} size={size} enemies={enemies}");
+        if (!stored || size != 0 || (int)settings[new ConfigDefinition("Enemies", "Multiplier percent")].BoxedValue != 200) throw new InvalidOperationException($"Settings page failed: saved={stored} size={size}");
         Expect(options.All(o => (bool)settings[new ConfigDefinition("Options", o)].BoxedValue), "switches not reset");
         Expect(keys.SelectMany(k => page.PortTabRows(k)).Select(r => r.GetComponent<Footlong.VendOS.UI.VendOSToggle>()).Where(t => t).All(t => t.IsOn), "switch display");
         Logger.LogInfo("PROBE page saved sliders and switches and reset them");

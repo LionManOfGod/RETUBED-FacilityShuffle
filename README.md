@@ -19,8 +19,7 @@ you go, so each campaign plays differently.
 - **Gun rooms** — The mod tries to give every facility a gun room with one
   gun from the current tier and matching supplies.
 - **More enemies** — Regular rooms and patrols get about twice as many
-  hostiles where there is space. You can change this for
-  each level.
+  hostiles where there is space. You can change how many.
 - **Useful VendO machines** — Field machines offer blueprints you have not
   unlocked yet. Taking chips sets off one alarm per machine and no longer
   locks the other sockets.
@@ -28,7 +27,6 @@ you go, so each campaign plays differently.
   port, with random blueprints you do not have yet.
 - **Level size** — Each level is about as large as that level normally is,
   whichever map appears. You can make it smaller or larger.
-- **NPC spawn chance** — Choose how often each kind of enemy appears.
 
 The shuffled route and tiered loot apply to six-stage Campaign and Free Play
 runs. Extra enemies, gun rooms and VendO changes also apply to supported
@@ -36,7 +34,7 @@ single-facility runs in those modes.
 
 ## Settings
 
-Open **ConfiguR** in the game. There are four pages, each with a reset
+Open **ConfiguR** in the game. There are two pages, each with a reset
 button. Changes apply to the next level you load, except the map order, which
 applies to the next run you start.
 
@@ -51,9 +49,12 @@ The first switch, **Facility Shuffle**, turns the whole mod off and gives the ga
 | Gun rooms | No gun rooms are added, and the game's own ones have normal loot. |
 | Only new blueprints | Machines can offer blueprints you already have, and the Habs machine stays as the game made it. |
 | Keep taking blueprints | A machine locks after you take one chip, as in the original game. |
-| Blueprint alarm | Taking a chip does not set off the alarm. |
 
-The size and enemy pages have one slider per level of the run. Level 1 is the
+**Enemy multiplier** on the same page goes from 0 to 400 percent of the game's own
+number and counts for every level. The default is 200, twice as many. Bosses, key card
+guards, staff and other characters built into a room always stay.
+
+The size page has one slider per level of the run. Level 1 is the
 first facility you enter, whichever map that is.
 
 - **Shuffle: Size** — From -80 to 200 percent. The default, 0, is about the
@@ -61,13 +62,6 @@ first facility you enter, whichever map that is.
   built about as large as the first level normally is. 100 is twice that size
   and -50 is half. A map that cannot get that small or large gets as close
   as it can (see below). The Bridge always keeps its size.
-- **Shuffle: Enemies** — 0 to 400 percent of the game's own number. The
-  default is 200. Bosses, key card guards, staff and other characters built
-  into a room always stay, so 0 is quiet but not empty.
-- **Shuffle: NPCs** — One slider per kind of enemy, 0 to 300 percent. The
-  default, 100, is the usual chance in the levels where the game puts that
-  kind. 0 removes it. This works on top of the enemy slider, and does not
-  bring a kind into levels where it does not belong.
 
 | Map | Smallest | Normal | Largest |
 |---|---|---|---|

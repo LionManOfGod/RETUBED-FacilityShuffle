@@ -1,5 +1,10 @@
 # Changes
 
+## 1.17.1
+
+- Taking a blueprint always sets off the alarm, as in the original game. The **Blueprint alarm** switch is gone, and a setting saved from it does nothing.
+- The **Shuffle: Enemies** and **Shuffle: NPCs** pages are gone. One **Enemy multiplier** on Shuffle: Options counts for every level, 0 to 400 percent. It starts at 200, as before. Settings saved from the old pages do nothing.
+
 ## 1.17.0
 
 - New **Facility Shuffle** switch at the top of the Shuffle: Options page. Off gives the game's own facilities. It is on by default.

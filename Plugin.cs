@@ -16,7 +16,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.17.0")]
+[BepInPlugin(Id, "Facility Shuffle", "1.17.1")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -217,18 +217,12 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         if (!facility || facility.State != Facility.GameState.Playing) return;
         var security = Singleton<SecuritySystem>.I;
         if (!security) return;
-        if (Off(Toggles.KeepTaking))
-        {
-            // With the alarm on, this is exactly what the game does itself.
-            if (!Off(Toggles.Alarm)) return;
-            __0 = false;
-            LockMachine(__instance);
-            return;
-        }
+        // The game locks the machine and sounds the alarm itself.
+        if (Off(Toggles.KeepTaking)) return;
 
         // The non-removal branch still refreshes AttachedCHIPs and the UI.
         __0 = false;
-        if (Off(Toggles.Alarm) || alertedMachines.TryGetValue(__instance, out _)) return;
+        if (alertedMachines.TryGetValue(__instance, out _)) return;
         alertedMachines.Add(__instance, new object());
         security.Alert(__instance.transform.position);
     }
@@ -429,7 +423,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             waiting = true;
             bool eligible = Eligible(run);
             int stage = LevelNumber(run, run.currentStage);
-            enemyPercent = On ? Snap(enemies[stage].setting.Value) : 100;
+            enemyPercent = On ? Snap(multiplier.setting.Value) : 100;
             log.LogInfo($"Level {stage + 1}: {current.displayName}, enemies {enemyPercent}%.");
             ApplySize(current.layout, stage);
             if (!eligible) return;
@@ -562,7 +556,6 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
                 occupied.Add(drone.transform.position);
             // Copy the lists first, because both paths change the level's own list.
             float carry = 0;
-            chances.Clear();
             var groups = pending.Where(b => ReferenceEquals(b.level, level)).Select(b => (batch: b,
                 units: level.sosigs.GetRange(b.first, System.Math.Min(b.end, level.sosigs.Count) - b.first))).ToList();
             foreach (var (batch, units) in groups)
@@ -597,7 +590,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             var settings = original.mode == FacilitySosig.Mode.Spawner
                 ? original.spawner.spawnParams : original.spawnParams;
             if (settings == null || settings.team == AIManager.Team.Friendly || !original.Alive) continue;
-            int copies = Copies(KindOf(original.profile), ref carry);
+            int copies = Copies(ref carry);
             if (copies < 0)
             {
                 // A key card may be the only way through this level.
@@ -624,7 +617,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
         foreach (var drone in batch.drones)
         {
             if (!drone.unit || drone.unit.team == AIManager.Team.Friendly) continue;
-            int copies = Copies(Drones, ref carry);
+            int copies = Copies(ref carry);
             if (copies < 0) { UnityEngine.Object.Destroy(drone.unit.gameObject); removed++; continue; }
             var pose = drone.unit.transform;
             for (int n = 0; n < copies; n++)

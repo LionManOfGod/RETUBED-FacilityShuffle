@@ -45,8 +45,8 @@ public sealed partial class FacilityShuffle
         for (int i = 0; i < sizes.Length; ++i)
             sizes[i] = Bind("Level size", $"Level {i + 1} percent", "Shuffle: Size", $"Level {i + 1} size (0 = normal, %)", -80, 200, 0, Snap,
                 "How much smaller or larger than this level normally is, whichever map appears. 0 is the size of the map the game puts here.");
-        multiplier = Bind("Enemies", "Multiplier percent", "Shuffle: Options", "Enemy multiplier (100 = normal, %)", 0, 400, 200, Snap,
-            "Regular enemies in every level, in percent. 100 is the game's own number, 200 is twice as many.");
+        multiplier = Bind("Enemies", "Amount percent", "Shuffle: Options", "Enemy multiplier (100 = normal, %)", 0, 400, 100, Snap,
+            "Regular enemies in every level, in percent. 100 is the game's own number, 200 is twice as many. Level 5 has half as many again.");
         BindToggles();
         Config.Save();
         ConfigPage.PortPagesRequested += AddSettings;

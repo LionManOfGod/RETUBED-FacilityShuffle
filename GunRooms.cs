@@ -92,7 +92,8 @@ internal sealed partial class TierLoot
             return false;
         }
 
-        var candidates = new List<ItemDef>(guns);
+        int rank = Roll(random);
+        var candidates = guns.Where(g => Rank(g) == rank).ToList();
         ItemDef chosen = null;
         while (candidates.Count != 0)
         {
@@ -106,7 +107,8 @@ internal sealed partial class TierLoot
         {
             var display = points.FirstOrDefault(p => p.lootClass == LootClass.Firearm && p.GetItemCount() == 0);
             if (!display || guns.Count == 0) return null;
-            chosen = guns[random.Next(guns.Count)];
+            var usual = guns.Where(g => Rank(g) == rank).ToList();
+            chosen = (usual.Count > 0 ? usual : guns)[random.Next((usual.Count > 0 ? usual : guns).Count)];
             var bounds = chosen.Bounds;
             var up = chosen.SpawnUpAxis.AsRotation();
             var size = up * bounds.size;

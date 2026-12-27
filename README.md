@@ -13,13 +13,14 @@ you go, so each campaign plays differently.
 - **Shuffled route** — The first five facilities appear in a new order each
   run. The Bridge always comes last. Enemy difficulty follows your progress,
   not the map, so an early stage uses early encounters.
-- **Loot tiers** — Guns, magazines and ammo are sorted into five tiers. Early
-  stages have single shots and pocket guns. Later stages have rifles and
-  automatic weapons. Gun drops come with ammunition that fits.
+- **Loot tiers** — Guns, magazines and ammo are sorted into five tiers. Each
+  stage keeps the game's own loot list, but its guns roll a little better:
+  mostly the stage's own tier, often the next one. The last stage before the
+  Bridge has a quarter more loot. Gun drops come with ammunition that fits.
 - **Gun rooms** — The mod tries to give every facility a gun room with one
-  gun from the current tier and matching supplies.
-- **More enemies** — Regular rooms and patrols get about twice as many
-  hostiles where there is space. You can change how many.
+  gun from the current stage and matching supplies.
+- **Enemy multiplier** — Regular rooms and patrols have as many hostiles as in
+  the original game, and half as many again on stage 5. You can change how many.
 - **Useful VendO machines** — Field machines offer blueprints you have not
   unlocked yet. Taking chips sets off one alarm per machine and no longer
   locks the other sockets.
@@ -51,7 +52,7 @@ The first switch, **Facility Shuffle**, turns the whole mod off and gives the ga
 | Keep taking blueprints | A machine locks after you take one chip, as in the original game. |
 
 **Enemy multiplier** on the same page goes from 0 to 400 percent of the game's own
-number and counts for every level. The default is 200, twice as many. Bosses, key card
+number and counts for every level. The default is 100. Level 5 has half as many again as the setting says. Bosses, key card
 guards, staff and other characters built into a room always stay.
 
 The size page has one slider per level of the run. Level 1 is the

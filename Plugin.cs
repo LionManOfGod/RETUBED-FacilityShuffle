@@ -16,7 +16,7 @@ using ConfigPage = Footlong.VendOS.ConfiguR.ConfiguR;
 using Rooms = Footlong.LevelLayoutUtils.EnemyEncounterGroup;
 using Patrols = Footlong.LevelLayoutUtils.HallEnemies;
 
-[BepInPlugin(Id, "Facility Shuffle", "1.17.1")]
+[BepInPlugin(Id, "Facility Shuffle", "1.18.0")]
 [HarmonyPatch]
 public sealed partial class FacilityShuffle : BaseUnityPlugin
 {
@@ -32,7 +32,7 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
     static Batch collecting;
     static readonly List<Vector3> occupied = new List<Vector3>();
     static int added, removed, skipped;
-    static int enemyPercent = 200;
+    static int enemyPercent = 100;
 
     void Awake()
     {
@@ -142,6 +142,8 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
 
     // The coin exit points at stage index 2 even when the second map was skipped.
     static int LootTier(int stage) => System.Math.Min(stage + 1, lootTables.Length);
+    // The last level before the Bridge has a quarter more.
+    static float LootAmount(int stage) => stage >= lootTables.Length - 1 ? 1.25f : 1;
 
     static FieldInfo StartPool(LevelLayoutCreator layout)
     {
@@ -373,7 +375,8 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
                     log.LogWarning($"Missing {key}, keeping original loot.");
                     return;
                 }
-                __2 = new LootBudget { RemainingBudget = table.TotalBudget, BaseBudgetValue = table.BaseBudgetValue };
+                float amount = LootAmount(run.currentStage.stage);
+                __2 = new LootBudget { RemainingBudget = (int)(table.TotalBudget * amount), BaseBudgetValue = (int)(table.BaseBudgetValue * amount) };
                 __1 = table;
                 equipment = new TierLoot(table, tier) { roomTable = table, roomBudget = __2, roomSeed = run.seed };
                 log.LogInfo($"Loot tier {tier}: {key}, {equipment}");
@@ -424,6 +427,8 @@ public sealed partial class FacilityShuffle : BaseUnityPlugin
             bool eligible = Eligible(run);
             int stage = LevelNumber(run, run.currentStage);
             enemyPercent = On ? Snap(multiplier.setting.Value) : 100;
+            // The hardest level, whichever map it is.
+            if (On && stage == 4) enemyPercent = enemyPercent * 3 / 2;
             log.LogInfo($"Level {stage + 1}: {current.displayName}, enemies {enemyPercent}%.");
             ApplySize(current.layout, stage);
             if (!eligible) return;

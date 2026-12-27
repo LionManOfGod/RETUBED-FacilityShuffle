@@ -1,5 +1,13 @@
 # Changes
 
+## 1.18.0
+
+- Loot is closer to the original game. Every level keeps the game's own loot list, and its guns roll a bit better. Chances of gear tiers 1 to 5: level 1 40/45/15/0/0, level 2 5/45/40/10/0, level 3 0/10/50/35/5, level 4 0/0/20/55/25 and level 5 0/0/0/40/60. Before, every gun was exactly the level's tier.
+- Level 5 has a quarter more loot.
+- The **Enemy multiplier** starts at 100, the game's own number, and level 5 has half as many again. A number saved before starts again at 100.
+- The guns of the newest game update are in the loot: two coach guns, the Cortari shotgun, the civilian flattop AR-15, the AKS-74U, AKS-74, AKMS and SPAS-12.
+- Every level still has a gun room with a gun in it.
+
 ## 1.17.1
 
 - Taking a blueprint always sets off the alarm, as in the original game. The **Blueprint alarm** switch is gone, and a setting saved from it does nothing.
